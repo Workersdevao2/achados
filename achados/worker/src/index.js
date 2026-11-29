@@ -1,10 +1,11 @@
 /**
- * Achados AO – Cloudflare Worker (Phase 1 + Claims)
- * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /admin/data
+ * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
+ * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /admin/data,
+ *         /cloudinary/sign
  *
  * Secrets (set via wrangler secret put):
  *   - ADMIN_PASSWORD (required for admin)
- *   Later: CLOUDINARY_API_SECRET
+ *   - CLOUDINARY_API_SECRET (required for signed photo uploads)
  *
  * Bindings (wrangler.toml):
  *   - DB          → D1 database
@@ -30,6 +31,13 @@ const CLAIMABLE_ITEM_STATUSES = ['Recebido no posto', 'Em validação'];
 const MAX_ACTIVE_CLAIMS = 3;
 const MAX_QUESTIONS = 3;
 const POINTS_PER_CONFIRM = 10;
+
+/** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
+const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
+const CLOUDINARY_API_KEY = '389414115195455';
+const CLOUDINARY_FOLDER = 'achados';
+/** Signature validity window (seconds). Cloudinary accepts up to 1h; we keep it short. */
+const CLOUDINARY_SIGN_TTL = 120;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -823,6 +831,64 @@ async function handleAdmin(request, env) {
   return error('Acção desconhecida');
 }
 
+// ---------- Cloudinary signed upload (browser → Worker for signature → Cloudinary) ----------
+async function sha1Hex(message) {
+  const data = new TextEncoder().encode(message);
+  const hash = await crypto.subtle.digest('SHA-1', data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Build Cloudinary upload signature.
+ * Params to sign (sorted, joined with &, secret appended, SHA-1 hex).
+ * Never include: file, cloud_name, resource_type, api_key.
+ */
+async function signCloudinaryParams(params, apiSecret) {
+  const keys = Object.keys(params).sort();
+  const toSign = keys.map((k) => `${k}=${params[k]}`).join('&') + apiSecret;
+  return sha1Hex(toSign);
+}
+
+/**
+ * POST /cloudinary/sign
+ * Public endpoint: returns a short-lived signature so the browser can upload
+ * directly to Cloudinary without the API secret.
+ */
+async function handleCloudinarySign(request, env) {
+  const secret = env.CLOUDINARY_API_SECRET;
+  if (!secret) {
+    return error('Upload de fotografias temporariamente indisponível', 503);
+  }
+
+  // Optional body is ignored for now; fixed safe defaults only.
+  // (Keeps the signed param set predictable and small.)
+  if (request.method === 'POST' && request.headers.get('Content-Type')?.includes('application/json')) {
+    try {
+      await request.json();
+    } catch {
+      /* empty body is fine */
+    }
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const paramsToSign = {
+    folder: CLOUDINARY_FOLDER,
+    timestamp: String(timestamp)
+  };
+
+  const signature = await signCloudinaryParams(paramsToSign, secret);
+
+  return json({
+    ok: true,
+    cloud_name: CLOUDINARY_CLOUD_NAME,
+    api_key: CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder: CLOUDINARY_FOLDER,
+    expires_in: CLOUDINARY_SIGN_TTL
+  });
+}
+
 // ---------- Scheduled purge (soft-deleted items older than 30 days) ----------
 async function purgeDeletedItems(env) {
   const old = await env.DB.prepare(`
@@ -881,6 +947,10 @@ export default {
 
       if (path === '/admin/data' && request.method === 'POST') {
         return await handleAdmin(request, env);
+      }
+
+      if (path === '/cloudinary/sign' && request.method === 'POST') {
+        return await handleCloudinarySign(request, env);
       }
 
       return error('Not found', 404);

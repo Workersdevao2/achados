@@ -13,9 +13,9 @@ database_id = "0c068221-efc5-419f-bb5b-cdae3f058916"
 binding = "CATALOG"
 id = "912151a07a2f4480a2587c4eb9b732c4"
 
-# Optional: later secrets
-# wrangler secret put ADMIN_PASSWORD
-# wrangler secret put CLOUDINARY_API_SECRET
+# Secrets (set once; never commit values):
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put CLOUDINARY_API_SECRET
 
 # Daily hard-purge of soft-deleted items older than 30 days (04:00 UTC)
 [triggers]

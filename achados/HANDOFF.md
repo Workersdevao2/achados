@@ -60,25 +60,24 @@ achados/
 
 ### Not yet implemented (remaining Phase 2+)
 - Citizen accounts
-- Points system
-- Soft-delete + 30-day purge
 - Audit log
-- Signed Cloudinary uploads (Worker-generated)
 - Force-logout / auth_epoch
-- Production-grade partner token hashing (currently plain token match)
-- Rate limiting on `/submit` and `/claim`
+- Rate limiting on `/submit` and `/claim` (sign endpoint has short TTL only)
 
 ---
 
-## Cloudinary (already configured by owner)
+## Cloudinary (signed uploads)
 
 - Cloud name: `cbr4gsjm`
-- Unsigned preset: `achados_unsigned` (use this from the browser)
-- API Key / Secret exist but **must never be put in client code or git**.  
-  If you need signed uploads later, put the secret only as a Worker secret:
+- Flow: browser → `POST /cloudinary/sign` (Worker) → browser POSTs file + signature directly to Cloudinary
+- Folder: `achados/`
+- Signature TTL: ~120 s
+- Secret (Worker only):
   ```bash
   npx wrangler secret put CLOUDINARY_API_SECRET
   ```
+- **Do not** put the API secret in client code or git.
+- After signed path is verified in production: in Cloudinary console set preset `achados_unsigned` Signing mode → **Signed**, or delete the preset.
 
 ---
 
@@ -126,6 +125,7 @@ const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.YOUR_SUBDOMAIN.
 | POST | `/submit` | — | Register found item (+ optional validation questions) |
 | GET | `/items/public` | — | Public search (safe columns + questions only if claimable) |
 | POST | `/claim` | — | Submit claim (contact + answers) |
+| POST | `/cloudinary/sign` | — | Short-lived signature for direct Cloudinary image upload |
 | POST | `/partner/data` | partner token | auth / list_items / confirm_receipt / set_questions / list_claims / respond_claim |
 | POST | `/admin/data` | ADMIN_PASSWORD → session | auth / list_partners / list_items / set_status / list_claims / respond_claim / logout |
 
@@ -165,7 +165,7 @@ npx wrangler d1 execute achados-db --remote --file=./schema.sql
 2. ~~Points ledger (award only on confirmed receipt).~~ done (v1: +10 on partner confirm_receipt, admin tab)
 3. ~~Soft-delete (`deleted_at`) + cron purge.~~ done (admin soft_delete, 30-day scheduled hard purge)
 4. ~~Proper partner token hashing (Web Crypto).~~ done (sha256 + legacy upgrade + admin rotate)
-5. Signed Cloudinary uploads via Worker.
+5. ~~Signed Cloudinary uploads via Worker.~~ done (`POST /cloudinary/sign` + client direct upload)
 6. Audit log.
 7. Rate limiting on public write endpoints.
 

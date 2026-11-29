@@ -120,7 +120,7 @@ const AchadosPublic = {
       }
 
       try {
-        // Optional photo via Cloudinary unsigned preset
+        // Optional photo: Worker signs → browser uploads directly to Cloudinary
         let photo_urls = [];
         const fileInput = document.getElementById('photo');
         if (fileInput.files && fileInput.files[0]) {
@@ -128,15 +128,40 @@ const AchadosPublic = {
           if (file.size > 5 * 1024 * 1024) {
             throw new Error('A fotografia deve ter menos de 5 MB.');
           }
+          if (!file.type.startsWith('image/')) {
+            throw new Error('Apenas imagens são permitidas.');
+          }
+
+          const signRes = await fetch(`${API_BASE}/cloudinary/sign`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+          });
+          const signData = await signRes.json().catch(() => ({}));
+          if (!signRes.ok || !signData.ok || !signData.signature) {
+            throw new Error(signData.error || 'Não foi possível autorizar o upload da fotografia.');
+          }
+
           const fd = new FormData();
           fd.append('file', file);
-          fd.append('upload_preset', 'achados_unsigned');
-          const upRes = await fetch('https://api.cloudinary.com/v1_1/cbr4gsjm/image/upload', {
+          fd.append('api_key', signData.api_key);
+          fd.append('timestamp', String(signData.timestamp));
+          fd.append('signature', signData.signature);
+          fd.append('folder', signData.folder);
+
+          const cloudName = signData.cloud_name || 'cbr4gsjm';
+          const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
             method: 'POST',
             body: fd
           });
-          if (!upRes.ok) throw new Error('Falha no upload da fotografia');
+          if (!upRes.ok) {
+            const errBody = await upRes.json().catch(() => ({}));
+            throw new Error(errBody.error?.message || 'Falha no upload da fotografia');
+          }
           const upData = await upRes.json();
+          if (!upData.secure_url) {
+            throw new Error('Resposta inválida do serviço de imagens');
+          }
           photo_urls = [upData.secure_url];
         }
 
