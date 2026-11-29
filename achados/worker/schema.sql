@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS items (
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   received_at TEXT,
+  deleted_at TEXT,                  -- soft-delete; NULL = active
   FOREIGN KEY (partner_id) REFERENCES partners(id)
 );
 
@@ -56,6 +57,7 @@ CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
 CREATE INDEX IF NOT EXISTS idx_items_partner ON items(partner_id);
 CREATE INDEX IF NOT EXISTS idx_items_public_code ON items(public_code);
 CREATE INDEX IF NOT EXISTS idx_items_category ON items(category);
+CREATE INDEX IF NOT EXISTS idx_items_deleted ON items(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_claims_item ON claims(item_id);
 CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(status);
 CREATE INDEX IF NOT EXISTS idx_claims_public_code ON claims(public_code);

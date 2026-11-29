@@ -57,16 +57,22 @@
       </div>
 
       <div id="tabItems">
-        <div class="form-group" style="max-width:280px;margin-bottom:1rem;">
-          <label for="statusFilter">Filtrar por estado</label>
-          <select id="statusFilter" class="form-control">
-            <option value="">Todos</option>
-            <option>Entrega pendente</option>
-            <option>Recebido no posto</option>
-            <option>Em validação</option>
-            <option>Devolvido</option>
-            <option>Encerrado</option>
-          </select>
+        <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;margin-bottom:1rem;">
+          <div class="form-group" style="max-width:280px;margin-bottom:0;">
+            <label for="statusFilter">Filtrar por estado</label>
+            <select id="statusFilter" class="form-control">
+              <option value="">Todos</option>
+              <option>Entrega pendente</option>
+              <option>Recebido no posto</option>
+              <option>Em validação</option>
+              <option>Devolvido</option>
+              <option>Encerrado</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.9rem;cursor:pointer;padding-bottom:0.35rem;">
+            <input type="checkbox" id="includeDeleted" />
+            Incluir eliminados
+          </label>
         </div>
         <div id="itemsList">
           <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>

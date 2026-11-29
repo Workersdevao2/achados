@@ -183,7 +183,8 @@ async function handlePublicItems(url, env) {
            p.name AS partner_name
     FROM items i
     LEFT JOIN partners p ON p.id = i.partner_id
-    WHERE i.status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
+    WHERE i.deleted_at IS NULL
+      AND i.status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
   `;
   const params = [];
 
@@ -254,11 +255,11 @@ async function handleClaim(request, env) {
   }
 
   const item = await env.DB.prepare(
-    `SELECT id, public_code, status, partner_id, validation_questions_json
+    `SELECT id, public_code, status, partner_id, validation_questions_json, deleted_at
      FROM items WHERE public_code = ?`
   ).bind(public_code).first();
 
-  if (!item) return error('Código não encontrado', 404);
+  if (!item || item.deleted_at) return error('Código não encontrado', 404);
   if (!CLAIMABLE_ITEM_STATUSES.includes(item.status)) {
     return error('Este item ainda não está disponível para reclamação (só após recepção no posto).');
   }
@@ -316,7 +317,9 @@ async function handlePartner(request, env) {
       SELECT id, public_code, category, description_public, zone, municipio,
              found_date_approx, status, received_at, created_at, validation_questions_json
       FROM items
-      WHERE partner_id = ? AND status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
+      WHERE partner_id = ?
+        AND deleted_at IS NULL
+        AND status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
       ORDER BY created_at DESC
       LIMIT 100
     `).bind(partner.id).all();
@@ -333,10 +336,10 @@ async function handlePartner(request, env) {
     if (!itemId) return error('item_id em falta');
 
     const item = await env.DB.prepare(
-      `SELECT id, status, partner_id, public_code, finder_contact FROM items WHERE id = ?`
+      `SELECT id, status, partner_id, public_code, finder_contact, deleted_at FROM items WHERE id = ?`
     ).bind(itemId).first();
 
-    if (!item) return error('Item não encontrado', 404);
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
     if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
     if (item.status !== 'Entrega pendente') return error('Item já não está pendente de entrega');
 
@@ -393,9 +396,9 @@ async function handlePartner(request, env) {
     const itemId = data?.item_id;
     if (!itemId) return error('item_id em falta');
     const item = await env.DB.prepare(
-      `SELECT id, partner_id, status FROM items WHERE id = ?`
+      `SELECT id, partner_id, status, deleted_at FROM items WHERE id = ?`
     ).bind(itemId).first();
-    if (!item) return error('Item não encontrado', 404);
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
     if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
 
     const questions = normalizeQuestions(data?.validation_questions);
@@ -529,22 +532,45 @@ async function handleAdmin(request, env) {
 
   if (action === 'list_items') {
     const statusFilter = data?.status || '';
+    const includeDeleted = data?.include_deleted === true;
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
-             i.status, i.created_at, i.received_at, i.partner_id,
+             i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
              p.name AS partner_name
       FROM items i
       LEFT JOIN partners p ON p.id = i.partner_id
     `;
     const params = [];
+    const where = [];
+    if (!includeDeleted) {
+      where.push(`i.deleted_at IS NULL`);
+    }
     if (statusFilter && ALLOWED_STATUSES.includes(statusFilter)) {
-      sql += ` WHERE i.status = ?`;
+      where.push(`i.status = ?`);
       params.push(statusFilter);
     }
+    if (where.length) sql += ` WHERE ` + where.join(' AND ');
     sql += ` ORDER BY i.created_at DESC LIMIT 100`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
     return json({ ok: true, items: results || [] });
+  }
+
+  if (action === 'soft_delete') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id obrigatório');
+
+    const item = await env.DB.prepare(
+      `SELECT id, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item) return error('Item não encontrado', 404);
+
+    if (!item.deleted_at) {
+      await env.DB.prepare(`
+        UPDATE items SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?
+      `).bind(itemId).run();
+    }
+    return json({ ok: true, deleted: true });
   }
 
   if (action === 'set_status') {
@@ -553,8 +579,11 @@ async function handleAdmin(request, env) {
     if (!itemId || !newStatus) return error('item_id e status obrigatórios');
     if (!ALLOWED_STATUSES.includes(newStatus)) return error('Estado inválido');
 
-    const item = await env.DB.prepare(`SELECT id, status FROM items WHERE id = ?`).bind(itemId).first();
+    const item = await env.DB.prepare(
+      `SELECT id, status, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
     if (!item) return error('Item não encontrado', 404);
+    if (item.deleted_at) return error('Item eliminado — não é possível alterar o estado');
 
     const extra =
       newStatus === 'Recebido no posto' && item.status === 'Entrega pendente'
@@ -685,6 +714,30 @@ async function handleAdmin(request, env) {
   return error('Acção desconhecida');
 }
 
+// ---------- Scheduled purge (soft-deleted items older than 30 days) ----------
+async function purgeDeletedItems(env) {
+  const old = await env.DB.prepare(`
+    SELECT id FROM items
+    WHERE deleted_at IS NOT NULL
+      AND deleted_at < datetime('now', '-30 days')
+    LIMIT 500
+  `).all();
+  const ids = (old.results || []).map((r) => r.id);
+  if (!ids.length) {
+    console.log('purgeDeletedItems: nothing to purge');
+    return { purged_items: 0, purged_claims: 0 };
+  }
+
+  let purgedClaims = 0;
+  for (const id of ids) {
+    const claimsRes = await env.DB.prepare(`DELETE FROM claims WHERE item_id = ?`).bind(id).run();
+    purgedClaims += claimsRes.meta?.changes || 0;
+    await env.DB.prepare(`DELETE FROM items WHERE id = ?`).bind(id).run();
+  }
+  console.log(`purgeDeletedItems: items=${ids.length} claims=${purgedClaims}`);
+  return { purged_items: ids.length, purged_claims: purgedClaims };
+}
+
 // ---------- Main ----------
 export default {
   async fetch(request, env, ctx) {
@@ -726,5 +779,9 @@ export default {
       console.error(err);
       return error(err.message || 'Erro interno do servidor', 500);
     }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(purgeDeletedItems(env));
   }
 };

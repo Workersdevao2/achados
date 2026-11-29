@@ -40,6 +40,7 @@ const AdminApp = {
     });
     document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
     document.getElementById('statusFilter')?.addEventListener('change', () => this.loadItems());
+    document.getElementById('includeDeleted')?.addEventListener('change', () => this.loadItems());
     document.getElementById('claimStatusFilter')?.addEventListener('change', () => this.loadClaims());
 
     document.querySelectorAll('.admin-tab').forEach((btn) => {
@@ -140,12 +141,13 @@ const AdminApp = {
     const list = document.getElementById('itemsList');
     list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
     const status = document.getElementById('statusFilter')?.value || '';
+    const includeDeleted = !!document.getElementById('includeDeleted')?.checked;
 
     try {
       const data = await this.api({
         action: 'list_items',
         session: this.session,
-        data: { status }
+        data: { status, include_deleted: includeDeleted }
       });
       const items = data.items || [];
       if (items.length === 0) {
@@ -154,11 +156,27 @@ const AdminApp = {
       }
 
       list.innerHTML = items.map((it) => {
+        const isDeleted = !!it.deleted_at;
         const opts = STATUS_OPTIONS.map(
           (s) => `<option value="${escapeHtml(s)}" ${s === it.status ? 'selected' : ''}>${escapeHtml(s)}</option>`
         ).join('');
+        const badge = isDeleted
+          ? `<span class="badge badge-encerrado">Eliminado</span>`
+          : `<span class="badge ${badgeClass[it.status] || ''}">${escapeHtml(it.status)}</span>`;
+        const actions = isDeleted
+          ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '—'}</p>`
+          : `
+              <select class="form-control" style="max-width:200px;" data-status-for="${escapeHtml(it.id)}">
+                ${opts}
+              </select>
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.changeStatus('${escapeHtml(it.id)}')">
+                Actualizar estado
+              </button>
+              <button class="btn btn-secondary" type="button" style="border-color:#b91c1c;color:#b91c1c;" onclick="AdminApp.softDelete('${escapeHtml(it.id)}')">
+                Eliminar
+              </button>`;
         return `
-          <div class="partner-item" data-id="${escapeHtml(it.id)}">
+          <div class="partner-item" data-id="${escapeHtml(it.id)}" style="${isDeleted ? 'opacity:0.75;' : ''}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
               <div>
                 <strong>${escapeHtml(it.description_public || it.category)}</strong>
@@ -171,20 +189,41 @@ const AdminApp = {
                   Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '—'}
                 </div>
               </div>
-              <span class="badge ${badgeClass[it.status] || ''}">${escapeHtml(it.status)}</span>
+              ${badge}
             </div>
             <div class="actions" style="align-items:center;">
-              <select class="form-control" style="max-width:200px;" data-status-for="${escapeHtml(it.id)}">
-                ${opts}
-              </select>
-              <button class="btn btn-secondary" type="button" onclick="AdminApp.changeStatus('${escapeHtml(it.id)}')">
-                Actualizar estado
-              </button>
+              ${actions}
             </div>
           </div>`;
       }).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async softDelete(itemId) {
+    const confirmed = await this.showModal({
+      title: 'Eliminar item',
+      body: 'Marcar este item como eliminado? Deixa de aparecer no site público e na área do parceiro. Purga definitiva após 30 dias.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    try {
+      await this.api({
+        action: 'soft_delete',
+        session: this.session,
+        data: { item_id: itemId }
+      });
+      this.loadItems();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível eliminar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 
