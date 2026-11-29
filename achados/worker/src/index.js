@@ -1,3 +1,14 @@
+export default {
+  async fetch() {
+    return new Response('worker-ok', {
+      headers: {
+        'content-type': 'text/plain',
+        'access-control-allow-origin': '*',
+      },
+    });
+  },
+};
+
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims)
  * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /admin/data
