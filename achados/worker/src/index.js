@@ -53,6 +53,51 @@ function generateId() {
   return crypto.randomUUID();
 }
 
+const TOKEN_HASH_PREFIX = 'sha256:';
+
+function bytesToHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function bytesToBase64Url(buf) {
+  let s = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function hashToken(plain) {
+  const data = new TextEncoder().encode(String(plain || ''));
+  const dig = await crypto.subtle.digest('SHA-256', data);
+  return TOKEN_HASH_PREFIX + bytesToHex(dig);
+}
+
+function isHashedToken(stored) {
+  return typeof stored === 'string' && stored.startsWith(TOKEN_HASH_PREFIX);
+}
+
+async function generatePartnerToken() {
+  const buf = new Uint8Array(24);
+  crypto.getRandomValues(buf);
+  return bytesToBase64Url(buf);
+}
+
+/**
+ * Verify partner token against stored value (hashed or legacy plain).
+ * @returns {{ ok: boolean, upgrade?: boolean }}
+ */
+async function verifyPartnerToken(presented, stored) {
+  if (!presented || !stored) return { ok: false };
+  if (isHashedToken(stored)) {
+    const h = await hashToken(presented);
+    const match = await timingSafeEqual(h, stored);
+    return { ok: match };
+  }
+  // Legacy plain-text (Phase 1 demo tokens)
+  if (presented === stored) return { ok: true, upgrade: true };
+  return { ok: false };
+}
+
 function normalizeQuestions(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -302,11 +347,43 @@ async function handlePartner(request, env) {
   const { token, action, data } = body;
   if (!token) return error('Token em falta', 401);
 
-  const partner = await env.DB.prepare(
-    `SELECT id, name, type, municipio, address, status FROM partners WHERE api_token_hash = ? AND status = 'active'`
-  ).bind(token).first();
+  const { results: activePartners } = await env.DB.prepare(
+    `SELECT id, name, type, municipio, address, status, api_token_hash
+     FROM partners WHERE status = 'active'`
+  ).all();
+
+  let partner = null;
+  let matchedStored = null;
+  let needsUpgrade = false;
+  for (const row of activePartners || []) {
+    const v = await verifyPartnerToken(token, row.api_token_hash);
+    if (v.ok) {
+      partner = {
+        id: row.id,
+        name: row.name,
+        type: row.type,
+        municipio: row.municipio,
+        address: row.address,
+        status: row.status
+      };
+      matchedStored = row.api_token_hash;
+      needsUpgrade = !!v.upgrade;
+      break;
+    }
+  }
 
   if (!partner) return error('Token inválido ou posto inactivo', 401);
+
+  if (needsUpgrade && matchedStored) {
+    try {
+      const hashed = await hashToken(token);
+      await env.DB.prepare(
+        `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+      ).bind(hashed, partner.id).run();
+    } catch (e) {
+      console.error('partner token upgrade failed', e);
+    }
+  }
 
   if (action === 'auth') {
     return json({ ok: true, partner });
@@ -523,11 +600,43 @@ async function handleAdmin(request, env) {
   if (action === 'list_partners') {
     const { results } = await env.DB.prepare(`
       SELECT id, name, type, address, municipio, provincia, status,
-             substr(api_token_hash, 1, 12) || '…' AS token_hint, created_at
+             api_token_hash, created_at
       FROM partners
       ORDER BY name
     `).all();
-    return json({ ok: true, partners: results || [] });
+    const partners = (results || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      type: p.type,
+      address: p.address,
+      municipio: p.municipio,
+      provincia: p.provincia,
+      status: p.status,
+      created_at: p.created_at,
+      token_hashed: isHashedToken(p.api_token_hash),
+      token_hint: p.api_token_hash
+        ? String(p.api_token_hash).slice(0, 12) + '…'
+        : '—'
+    }));
+    return json({ ok: true, partners });
+  }
+
+  if (action === 'rotate_partner_token') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+
+    const row = await env.DB.prepare(
+      `SELECT id FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(
+      `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(hashed, partnerId).run();
+
+    return json({ ok: true, token: plain, partner_id: partnerId });
   }
 
   if (action === 'list_items') {

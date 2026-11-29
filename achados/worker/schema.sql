@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS partners (
   lng REAL,
   contact_phone TEXT,
   status TEXT DEFAULT 'active', -- active | pending | suspended
-  api_token_hash TEXT,          -- simple hash or plain token for Phase 1 (upgrade later)
+  api_token_hash TEXT,          -- sha256:<hex> preferred; legacy plain upgraded on first login
   hours_json TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))

@@ -249,14 +249,55 @@ const AdminApp = {
               </div>
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                 Token: <code>${escapeHtml(p.token_hint || '—')}</code>
+                · ${p.token_hashed ? 'hash' : 'legado'}
               </div>
             </div>
             <span class="badge ${p.status === 'active' ? 'badge-recebido' : 'badge-encerrado'}">${escapeHtml(p.status)}</span>
+          </div>
+          <div class="actions" style="margin-top:0.6rem;">
+            <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+              Rodar token
+            </button>
           </div>
         </div>
       `).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async rotatePartnerToken(partnerId, partnerName) {
+    const confirmed = await this.showModal({
+      title: 'Rodar token',
+      body: `Gerar um novo token para “${partnerName || partnerId}”? O token actual deixa de funcionar.`,
+      confirmLabel: 'Gerar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    try {
+      const data = await this.api({
+        action: 'rotate_partner_token',
+        session: this.session,
+        data: { partner_id: partnerId }
+      });
+      const token = data.token || '';
+      await this.showModal({
+        title: 'Novo token (copie agora)',
+        body: token
+          ? `Guarde este token. Não será mostrado outra vez:\n\n${token}`
+          : 'Token gerado, mas a resposta veio vazia.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+      this.loadPartners();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível rodar o token.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 

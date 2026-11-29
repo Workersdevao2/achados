@@ -1,7 +1,7 @@
 # Achados AO – Handoff Document
 
 **Date:** 2026-11-29  
-**Status:** Phase 1 complete + Phase 2 admin + Claims + Points ledger v1 + Soft-delete + daily purge  
+**Status:** Phase 1–2: admin, claims, points, soft-delete, partner token hashing  
 **Author context:** Built under strict static + Cloudflare Pages + single Worker architecture.
 
 ---
@@ -164,7 +164,7 @@ npx wrangler d1 execute achados-db --remote --file=./schema.sql
 1. ~~Claims table + validation questions (private).~~ done
 2. ~~Points ledger (award only on confirmed receipt).~~ done (v1: +10 on partner confirm_receipt, admin tab)
 3. ~~Soft-delete (`deleted_at`) + cron purge.~~ done (admin soft_delete, 30-day scheduled hard purge)
-4. Proper partner token hashing (Web Crypto).
+4. ~~Proper partner token hashing (Web Crypto).~~ done (sha256 + legacy upgrade + admin rotate)
 5. Signed Cloudinary uploads via Worker.
 6. Audit log.
 7. Rate limiting on public write endpoints.
