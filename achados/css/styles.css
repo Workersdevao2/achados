@@ -517,7 +517,7 @@ textarea.form-control {
   border: 1px solid var(--color-gray-200);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
   width: 100%;
-  max-width: 380px;
+  max-width: 420px;
   padding: 1.35rem 1.25rem 1.2rem;
 }
 
@@ -533,6 +533,27 @@ textarea.form-control {
   color: var(--color-gray-700);
   margin: 0 0 1.15rem;
   line-height: 1.45;
+}
+
+.modal-hint {
+  font-size: 0.85rem;
+  color: var(--color-gray-500);
+  margin: 0 0 0.85rem;
+  line-height: 1.4;
+}
+
+.questions-form .form-group {
+  margin-bottom: 0.75rem;
+}
+
+.questions-form .form-group:last-child {
+  margin-bottom: 0;
+}
+
+.questions-form label .optional {
+  font-weight: 400;
+  color: var(--color-gray-500);
+  font-size: 0.8rem;
 }
 
 .modal-actions {

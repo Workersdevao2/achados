@@ -8,7 +8,9 @@ const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.worke
 const PartnerApp = {
   token: null,
   partner: null,
+  _itemsById: {},
   _modalResolver: null,
+  _modalMode: 'confirm', // 'confirm' | 'questions'
 
   init() {
     this.token = sessionStorage.getItem('achados_partner_token');
@@ -128,6 +130,10 @@ const PartnerApp = {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Erro ao carregar');
 
       const items = data.items || [];
+      this._itemsById = {};
+      items.forEach((it) => {
+        if (it?.id) this._itemsById[it.id] = it;
+      });
       if (items.length === 0) {
         list.innerHTML = `
           <div class="state-box">
@@ -272,40 +278,90 @@ const PartnerApp = {
   },
 
   async editQuestions(itemId) {
-    const q1 = window.prompt('Pergunta 1 (deixe vazio para remover todas):', '');
-    if (q1 === null) return;
-    const questions = [];
-    if (q1.trim()) {
-      questions.push(q1.trim());
-      const q2 = window.prompt('Pergunta 2 (opcional):', '');
-      if (q2 === null) return;
-      if (q2.trim()) questions.push(q2.trim());
-      const q3 = window.prompt('Pergunta 3 (opcional):', '');
-      if (q3 === null) return;
-      if (q3.trim()) questions.push(q3.trim());
-    }
+    const item = this._itemsById[itemId];
+    let draft = Array.isArray(item?.validation_questions) ? item.validation_questions.slice() : [];
+    const code = item?.public_code ? ` (${item.public_code})` : '';
+    const title = `Perguntas de validação${code}`;
 
-    try {
-      const res = await fetch(`${API_BASE}/partner/data`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: this.token,
-          action: 'set_questions',
-          data: { item_id: itemId, validation_questions: questions }
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha');
-      this.loadItems();
-    } catch (err) {
-      await this.showModal({
-        title: 'Erro',
-        body: err.message,
-        confirmLabel: 'OK',
-        showCancel: false
-      });
+    while (true) {
+      const questions = await this.showQuestionsForm({ title, questions: draft });
+      if (questions === null) return;
+      draft = questions;
+
+      const confirmBtn = document.getElementById('modalConfirm');
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'A guardar...';
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/partner/data`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token: this.token,
+            action: 'set_questions',
+            data: { item_id: itemId, validation_questions: questions }
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao guardar perguntas');
+        this._forceCloseModal();
+        this.loadItems();
+        return;
+      } catch (err) {
+        this._showModalError(err.message || 'Erro ao guardar');
+        if (confirmBtn) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Guardar';
+        }
+        // Loop again: form stays / rebuilds with last draft
+      }
     }
+  },
+
+  /**
+   * Form modal: up to 3 validation questions. Resolves to string[] or null if cancelled.
+   */
+  showQuestionsForm({ title, questions = [] }) {
+    return new Promise((resolve) => {
+      this._modalMode = 'questions';
+      this._modalResolver = resolve;
+      const overlay = document.getElementById('appModal');
+      const errEl = document.getElementById('modalError');
+      const body = document.getElementById('modalBody');
+      document.getElementById('modalTitle').textContent = title;
+      errEl.hidden = true;
+      errEl.textContent = '';
+
+      const q = [questions[0] || '', questions[1] || '', questions[2] || ''];
+      body.innerHTML = `
+        <p class="modal-hint">Máximo 3 perguntas curtas para o reclamante provar que é o dono. Deixe todas vazias para remover.</p>
+        <div class="questions-form">
+          <div class="form-group">
+            <label for="qInput1">Pergunta 1</label>
+            <input type="text" id="qInput1" class="form-control" maxlength="120" autocomplete="off" value="${escapeHtml(q[0])}" placeholder="Ex: Qual a cor da capa?" />
+          </div>
+          <div class="form-group">
+            <label for="qInput2">Pergunta 2 <span class="optional">(opcional)</span></label>
+            <input type="text" id="qInput2" class="form-control" maxlength="120" autocomplete="off" value="${escapeHtml(q[1])}" placeholder="Opcional" />
+          </div>
+          <div class="form-group">
+            <label for="qInput3">Pergunta 3 <span class="optional">(opcional)</span></label>
+            <input type="text" id="qInput3" class="form-control" maxlength="120" autocomplete="off" value="${escapeHtml(q[2])}" placeholder="Opcional" />
+          </div>
+        </div>`;
+
+      const confirmBtn = document.getElementById('modalConfirm');
+      const cancelBtn = document.getElementById('modalCancel');
+      confirmBtn.textContent = 'Guardar';
+      confirmBtn.disabled = false;
+      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.style.display = '';
+      overlay.hidden = false;
+      overlay.setAttribute('aria-hidden', 'false');
+      document.getElementById('qInput1')?.focus();
+    });
   },
 
   /**
@@ -315,11 +371,13 @@ const PartnerApp = {
    */
   showModal({ title, body, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
     return new Promise((resolve) => {
+      this._modalMode = 'confirm';
       this._modalResolver = resolve;
       const overlay = document.getElementById('appModal');
       const errEl = document.getElementById('modalError');
+      const bodyEl = document.getElementById('modalBody');
       document.getElementById('modalTitle').textContent = title;
-      document.getElementById('modalBody').textContent = body;
+      bodyEl.textContent = body;
       errEl.hidden = true;
       errEl.textContent = '';
       const confirmBtn = document.getElementById('modalConfirm');
@@ -334,14 +392,45 @@ const PartnerApp = {
     });
   },
 
+  _readQuestionsFromForm() {
+    return [1, 2, 3]
+      .map((i) => (document.getElementById(`qInput${i}`)?.value || '').trim())
+      .filter(Boolean)
+      .slice(0, 3);
+  },
+
+  _forceCloseModal() {
+    const overlay = document.getElementById('appModal');
+    if (!overlay) return;
+    overlay.hidden = true;
+    overlay.setAttribute('aria-hidden', 'true');
+    const bodyEl = document.getElementById('modalBody');
+    if (bodyEl) bodyEl.textContent = '';
+    const errEl = document.getElementById('modalError');
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+    this._modalMode = 'confirm';
+    this._modalResolver = null;
+  },
+
   _closeModal(confirmed) {
     const overlay = document.getElementById('appModal');
     if (!overlay || overlay.hidden) return;
-    overlay.hidden = true;
-    overlay.setAttribute('aria-hidden', 'true');
+
+    if (this._modalMode === 'questions' && confirmed) {
+      // Keep modal open; editQuestions handles save + close
+      const resolver = this._modalResolver;
+      this._modalResolver = null;
+      if (resolver) resolver(this._readQuestionsFromForm());
+      return;
+    }
+
+    const mode = this._modalMode;
     const resolver = this._modalResolver;
-    this._modalResolver = null;
-    if (resolver) resolver(confirmed);
+    this._forceCloseModal();
+    if (resolver) resolver(mode === 'questions' ? null : confirmed);
   },
 
   _showModalError(message) {
