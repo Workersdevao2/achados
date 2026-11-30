@@ -583,3 +583,26 @@ textarea.form-control {
 .admin-tab:hover:not(.active) {
   background: var(--color-gray-100);
 }
+
+/* Item photo thumbs (admin + partner lists) */
+.item-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.item-photo-link {
+  display: block;
+  line-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--color-gray-200, #e5e7eb);
+}
+
+.item-photo-thumb {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  display: block;
+}

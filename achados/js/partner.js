@@ -142,6 +142,7 @@ const PartnerApp = {
         const badgeCls =
           it.status === 'Entrega pendente' ? 'badge-pendente' :
           it.status === 'Em validação' ? 'badge-validacao' : 'badge-recebido';
+        const photos = safePhotoThumbs(it.photo_urls);
         return `
         <div class="partner-item" data-id="${escapeHtml(it.id)}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
@@ -153,6 +154,7 @@ const PartnerApp = {
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                 Perguntas: ${escapeHtml(qs)}
               </div>
+              ${photos}
             </div>
             <span class="badge ${badgeCls}">${escapeHtml(it.status)}</span>
           </div>
@@ -404,6 +406,29 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Only allow https image URLs; prefer Cloudinary hosts used by this project. */
+function safePhotoThumbs(urls) {
+  const list = Array.isArray(urls) ? urls : [];
+  const safe = list.filter((u) => {
+    if (typeof u !== 'string' || !u.startsWith('https://')) return false;
+    try {
+      const host = new URL(u).hostname;
+      return host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com');
+    } catch {
+      return false;
+    }
+  });
+  if (!safe.length) return '';
+  return `<div class="item-photo-row">${safe
+    .map(
+      (u) =>
+        `<a href="${u.replace(/"/g, '')}" target="_blank" rel="noopener noreferrer" class="item-photo-link">
+          <img class="item-photo-thumb" src="${u.replace(/"/g, '')}" alt="" loading="lazy" width="96" height="96" />
+        </a>`
+    )
+    .join('')}</div>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => PartnerApp.init());

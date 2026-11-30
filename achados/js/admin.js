@@ -175,6 +175,7 @@ const AdminApp = {
               <button class="btn btn-secondary" type="button" style="border-color:#b91c1c;color:#b91c1c;" onclick="AdminApp.softDelete('${escapeHtml(it.id)}')">
                 Eliminar
               </button>`;
+        const photos = safePhotoThumbs(it.photo_urls);
         return `
           <div class="partner-item" data-id="${escapeHtml(it.id)}" style="${isDeleted ? 'opacity:0.75;' : ''}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
@@ -188,6 +189,7 @@ const AdminApp = {
                 <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                   Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '—'}
                 </div>
+                ${photos}
               </div>
               ${badge}
             </div>
@@ -491,6 +493,29 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Only allow https image URLs; prefer Cloudinary hosts used by this project. */
+function safePhotoThumbs(urls) {
+  const list = Array.isArray(urls) ? urls : [];
+  const safe = list.filter((u) => {
+    if (typeof u !== 'string' || !u.startsWith('https://')) return false;
+    try {
+      const host = new URL(u).hostname;
+      return host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com');
+    } catch {
+      return false;
+    }
+  });
+  if (!safe.length) return '';
+  return `<div class="item-photo-row">${safe
+    .map(
+      (u) =>
+        `<a href="${u.replace(/"/g, '')}" target="_blank" rel="noopener noreferrer" class="item-photo-link">
+          <img class="item-photo-thumb" src="${u.replace(/"/g, '')}" alt="" loading="lazy" width="96" height="96" />
+        </a>`
+    )
+    .join('')}</div>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => AdminApp.init());

@@ -400,7 +400,8 @@ async function handlePartner(request, env) {
   if (action === 'list_items') {
     const { results } = await env.DB.prepare(`
       SELECT id, public_code, category, description_public, zone, municipio,
-             found_date_approx, status, received_at, created_at, validation_questions_json
+             found_date_approx, status, received_at, created_at,
+             validation_questions_json, photo_urls_json
       FROM items
       WHERE partner_id = ?
         AND deleted_at IS NULL
@@ -411,7 +412,8 @@ async function handlePartner(request, env) {
 
     const items = (results || []).map((row) => ({
       ...row,
-      validation_questions: parseJsonArray(row.validation_questions_json)
+      validation_questions: parseJsonArray(row.validation_questions_json),
+      photo_urls: parseJsonArray(row.photo_urls_json)
     }));
     return json({ ok: true, items });
   }
@@ -653,7 +655,7 @@ async function handleAdmin(request, env) {
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
              i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
-             p.name AS partner_name
+             i.photo_urls_json, p.name AS partner_name
       FROM items i
       LEFT JOIN partners p ON p.id = i.partner_id
     `;
@@ -670,7 +672,11 @@ async function handleAdmin(request, env) {
     sql += ` ORDER BY i.created_at DESC LIMIT 100`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
-    return json({ ok: true, items: results || [] });
+    const items = (results || []).map((row) => ({
+      ...row,
+      photo_urls: parseJsonArray(row.photo_urls_json)
+    }));
+    return json({ ok: true, items });
   }
 
   if (action === 'soft_delete') {
