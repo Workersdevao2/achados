@@ -627,3 +627,32 @@ textarea.form-control {
   object-fit: cover;
   display: block;
 }
+
+
+/* Password / token visibility toggle */
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.password-field .form-control {
+  padding-right: 5.5rem;
+}
+.password-toggle {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--color-gray-500, #6b7280);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+}
+.password-toggle:hover {
+  color: var(--color-gray-800, #1f2937);
+  background: rgba(0,0,0,0.04);
+}

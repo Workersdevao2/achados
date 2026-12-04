@@ -31,7 +31,10 @@
         <form id="adminLoginForm">
           <div class="form-group">
             <label for="password">Password</label>
-            <input type="password" id="password" class="form-control" required autocomplete="current-password" />
+            <div class="password-field">
+              <input type="password" id="password" class="form-control" required autocomplete="current-password" />
+              <button type="button" class="password-toggle" data-target="password" aria-label="Mostrar password" title="Mostrar / ocultar">Mostrar</button>
+            </div>
           </div>
           <div id="loginMessage"></div>
           <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Entrar</button>
@@ -136,5 +139,20 @@
   </div>
 
   <script src="js/admin.js"></script>
+
+  <script>
+    (function () {
+      document.querySelectorAll('.password-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var input = document.getElementById(btn.getAttribute('data-target'));
+          if (!input) return;
+          var show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          btn.textContent = show ? 'Ocultar' : 'Mostrar';
+          btn.setAttribute('aria-label', show ? 'Ocultar password' : 'Mostrar password');
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
