@@ -2,26 +2,36 @@
 
 Plataforma angolana de perdidos e achados (documentos e bens).
 
-**Phase 1–2** – Static site + Cloudflare Worker + D1 + partner confirmation, admin panel, claims, points, soft-delete, partner token hashing, and **signed Cloudinary photo uploads**.
+**Phase 1–2** – Site estático + Cloudflare Worker + D1 + KV, confirmação de parceiros, painel admin, claims, pontos, soft-delete, hash de tokens de parceiro e **uploads de fotos assinados (Cloudinary)**.
 
-## Quick start (after Cloudflare resources exist)
+## O que está implementado
 
-1. Update `worker/wrangler.toml` with your D1 and KV IDs.
+- Site estático (HTML/CSS/JS), sem framework
+- Cloudflare Worker + D1 + KV
+- Área de parceiros (autenticação por token)
+- Painel admin (password + sessão KV de 8 h)
+- Claims (pedidos de devolução)
+- Pontos atribuídos na confirmação de recepção pelo parceiro
+- Soft-delete de itens + purge diário (cron) de itens eliminados há mais de 30 dias
+- Hash de tokens de parceiro (`sha256:`; tokens em texto simples são actualizados no primeiro uso)
+- Upload de fotos assinado (Cloudinary) — o secret nunca sai do Worker
+
+## Quick start (recursos Cloudflare já existentes)
+
+1. Confirmar os IDs de D1 e KV em `worker/wrangler.toml`.
 2. `cd worker && npx wrangler d1 execute achados-db --remote --file=./schema.sql`
-3. `npx wrangler secret put ADMIN_PASSWORD` ← required for admin panel
-4. `npx wrangler secret put CLOUDINARY_API_SECRET` ← required for photo uploads
+3. `npx wrangler secret put ADMIN_PASSWORD` ← obrigatório para o painel admin
+4. `npx wrangler secret put CLOUDINARY_API_SECRET` ← obrigatório para uploads de fotos
 5. `npx wrangler deploy`
-6. Put the Worker URL into `js/public.js`, `js/partner.js` and `js/admin.js` (`API_BASE`).
-7. Deploy the static files to Cloudflare Pages (or any static host).
+6. Colocar o URL do Worker em `js/public.js`, `js/partner.js` e `js/admin.js` (`API_BASE`).
+7. Fazer deploy dos ficheiros estáticos no Cloudflare Pages (ou outro host estático).
 
-See **HANDOFF.md** for architecture rules, demo tokens, admin usage, Cloudinary flow, and remaining roadmap.
+## Upload de fotos
 
-## Photo uploads
+- Apenas com assinatura: o browser pede uma assinatura de curta duração ao Worker (`POST /cloudinary/sign`) e depois envia o ficheiro directamente para o Cloudinary.
+- O API secret nunca sai do Worker. Não o coloque em código de cliente nem em repositórios públicos.
 
-- Signed only: browser asks Worker for a short-lived signature (`POST /cloudinary/sign`), then uploads the file directly to Cloudinary.
-- API secret never leaves the Worker. Do not put it in client code or git.
-
-## Demo partner tokens
+## Tokens de parceiro (demo)
 
 - `demo-token-talatona-2026`
 - `demo-token-maianga-2026`
@@ -29,10 +39,22 @@ See **HANDOFF.md** for architecture rules, demo tokens, admin usage, Cloudinary 
 
 ## Admin
 
-- URL: `/admin.html` (or `/admin` if your host rewrites)
-- Password: the value you set with `wrangler secret put ADMIN_PASSWORD`
-- Session lasts 8 hours (KV)
+- URL: `/admin.html` (ou `/admin` se o host fizer rewrite)
+- Password: o valor definido com `wrangler secret put ADMIN_PASSWORD`
+- Sessão: 8 horas (KV)
 
-## Privacy
+## Rotas da API (Worker)
 
-Public views never expose document numbers, full names, contacts or legible ID photos.
+| Método | Rota | Função |
+|--------|------|--------|
+| GET | `/catalog` | Catálogo (categorias + parceiros) |
+| POST | `/submit` | Registo de item encontrado |
+| GET | `/items/public` | Listagem / pesquisa pública de itens |
+| POST | `/claim` | Pedido de devolução (claim) |
+| POST | `/partner/data` | Dados e acções da área de parceiro |
+| POST | `/admin/data` | Dados e acções do painel admin |
+| POST | `/cloudinary/sign` | Assinatura de upload (Cloudinary) |
+
+## Privacidade
+
+As vistas públicas nunca expõem números de documento, nomes completos, contactos nem fotos legíveis de BI/ID.
