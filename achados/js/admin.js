@@ -74,10 +74,13 @@ const AdminApp = {
     document.getElementById('tabPartners').style.display = tab === 'partners' ? 'block' : 'none';
     const tabPoints = document.getElementById('tabPoints');
     if (tabPoints) tabPoints.style.display = tab === 'points' ? 'block' : 'none';
+    const tabDonations = document.getElementById('tabDonations');
+    if (tabDonations) tabDonations.style.display = tab === 'donations' ? 'block' : 'none';
     if (tab === 'partners') this.loadPartners();
     if (tab === 'items') this.loadItems();
     if (tab === 'claims') this.loadClaims();
     if (tab === 'points') this.loadPoints();
+    if (tab === 'donations') this.loadDonations();
   },
 
   async api(payload) {
@@ -163,6 +166,21 @@ const AdminApp = {
         const badge = isDeleted
           ? `<span class="badge badge-encerrado">Eliminado</span>`
           : `<span class="badge ${badgeClass[it.status] || ''}">${escapeHtml(it.status)}</span>`;
+        const priority = it.is_priority
+          ? '<span class="badge" style="background:#b91c1c;color:#fff;font-size:0.7rem;margin-left:0.35rem;">Prioridade – Criança</span>'
+          : '';
+        const holdInfo = it.hold_until
+          ? `<div style="font-size:0.8rem;margin-top:0.2rem;color:${it.hold_active ? '#b45309' : '#047857'};">
+               Hold: ${escapeHtml(it.hold_until)}${it.hold_active ? ' (activo)' : ' (expirado/libertado)'}
+             </div>`
+          : '';
+        const pd = it.private_data || {};
+        const peopleInfo = it.is_people
+          ? `<div style="font-size:0.85rem;margin-top:0.2rem;color:#7f1d1d;">
+               ${escapeHtml([pd.first_name, pd.last_name].filter(Boolean).join(' '))}
+               ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
+             </div>`
+          : '';
         const actions = isDeleted
           ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '—'}</p>`
           : `
@@ -172,6 +190,7 @@ const AdminApp = {
               <button class="btn btn-secondary" type="button" onclick="AdminApp.changeStatus('${escapeHtml(it.id)}')">
                 Actualizar estado
               </button>
+              ${it.hold_active ? `<button class="btn btn-secondary" type="button" onclick="AdminApp.releaseHold('${escapeHtml(it.id)}')">Libertar hold</button>` : ''}
               <button class="btn btn-secondary" type="button" style="border-color:#b91c1c;color:#b91c1c;" onclick="AdminApp.softDelete('${escapeHtml(it.id)}')">
                 Eliminar
               </button>`;
@@ -180,12 +199,14 @@ const AdminApp = {
           <div class="partner-item" data-id="${escapeHtml(it.id)}" style="${isDeleted ? 'opacity:0.75;' : ''}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
               <div>
-                <strong>${escapeHtml(it.description_public || it.category)}</strong>
+                <strong>${escapeHtml(it.description_public || it.category)}</strong>${priority}
                 <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                   <code>${escapeHtml(it.public_code)}</code>
                   · ${escapeHtml(it.zone || '')}, ${escapeHtml(it.municipio || '')}
                   · ${escapeHtml(it.partner_name || '—')}
                 </div>
+                ${peopleInfo}
+                ${holdInfo}
                 <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                   Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '—'}
                 </div>
@@ -198,6 +219,51 @@ const AdminApp = {
             </div>
           </div>`;
       }).join('');
+    } catch (err) {
+      list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async releaseHold(itemId) {
+    const confirmed = await this.showModal({
+      title: 'Libertar hold (admin)',
+      body: 'Forçar libertação do período de carência de 7 dias?',
+      confirmLabel: 'Libertar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'release_hold',
+        session: this.session,
+        data: { item_id: itemId }
+      });
+      await this.loadItems();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message, confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async loadDonations() {
+    const list = document.getElementById('donationsList');
+    if (!list) return;
+    list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
+    try {
+      const data = await this.api({ action: 'list_donations', session: this.session });
+      const rows = data.donations || [];
+      if (!rows.length) {
+        list.innerHTML = `<div class="state-box"><p>Nenhuma intenção de doação registada.</p></div>`;
+        return;
+      }
+      list.innerHTML = rows.map((d) => `
+        <div class="partner-item">
+          <strong>${escapeHtml(d.public_code || '—')}</strong>
+          <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
+            ${escapeHtml(d.contact || 'sem contacto')} · ${escapeHtml(d.amount_note || '—')}
+          </div>
+          <div style="font-size:0.8rem;color:var(--color-gray-500);">${d.created_at ? new Date(d.created_at + 'Z').toLocaleString('pt-AO') : ''}</div>
+        </div>
+      `).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
     }

@@ -2,7 +2,7 @@
 
 Plataforma angolana de perdidos e achados (documentos e bens).
 
-**Phase 1–2** – Site estático + Cloudflare Worker + D1 + KV, confirmação de parceiros, painel admin, claims, pontos, soft-delete, hash de tokens de parceiro e **uploads de fotos assinados (Cloudinary)**.
+**Phase 1–3** – Site estático + Cloudflare Worker + D1 + KV. Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados.
 
 ## O que está implementado
 
@@ -15,6 +15,13 @@ Plataforma angolana de perdidos e achados (documentos e bens).
 - Soft-delete de itens + purge diário (cron) de itens eliminados há mais de 30 dias
 - Hash de tokens de parceiro (`sha256:`; tokens em texto simples são actualizados no primeiro uso)
 - Upload de fotos assinado (Cloudinary) — o secret nunca sai do Worker
+- Categorias **crianca** e **pessoa** com `private_data_json` (nome, alcunha, contacto do responsável — nunca público)
+- Pesquisa pública por nome/alcunha (só campos seguros)
+- Checkbox obrigatório de confirmação de propriedade (crime se falso)
+- Carência de 7 dias (`hold_until`) após aceitar reclamação — libertável por parceiro, admin ou cron automático
+- Confirmar devolução só após hold expirado/libertado
+- Intenção de doação (`POST /donation-intent`) + link externo; painel admin lista intenções
+- Listagens parceiro/admin priorizam crianças
 
 ## Quick start (recursos Cloudflare já existentes)
 
@@ -54,7 +61,9 @@ Plataforma angolana de perdidos e achados (documentos e bens).
 | POST | `/partner/data` | Dados e acções da área de parceiro |
 | POST | `/admin/data` | Dados e acções do painel admin |
 | POST | `/cloudinary/sign` | Assinatura de upload (Cloudinary) |
+| POST | `/donation-intent` | Regista intenção de apoio + devolve link externo |
 
 ## Privacidade
 
 As vistas públicas nunca expõem números de documento, nomes completos, contactos nem fotos legíveis de BI/ID.
+Para crianças/pessoas: só primeiro nome + alcunha (limitado), sem foto de face, sem contacto do responsável, sem `private_data_json`.

@@ -46,7 +46,38 @@
           </select>
         </div>
 
-        <div class="form-group">
+        
+        <div id="peopleFields" style="display:none;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;padding:1rem;margin-bottom:1rem;">
+          <p style="font-size:0.9rem;margin-bottom:0.75rem;color:#7f1d1d;">
+            <strong>Dados sensíveis (criança / pessoa)</strong> — não são mostrados publicamente. Apenas nome + alcunha aparecem de forma limitada na pesquisa.
+          </p>
+          <div class="form-group">
+            <label for="pd_first_name">Primeiro nome</label>
+            <input type="text" id="pd_first_name" class="form-control" maxlength="80" placeholder="Ex: João" />
+          </div>
+          <div class="form-group">
+            <label for="pd_last_name">Apelido</label>
+            <input type="text" id="pd_last_name" class="form-control" maxlength="80" placeholder="Ex: Manuel" />
+          </div>
+          <div class="form-group">
+            <label for="pd_nickname">Alcunha / nome pelo qual é conhecido(a)</label>
+            <input type="text" id="pd_nickname" class="form-control" maxlength="80" placeholder="Ex: Joca" />
+          </div>
+          <div class="form-group">
+            <label for="pd_approx_age">Idade aproximada</label>
+            <input type="text" id="pd_approx_age" class="form-control" maxlength="40" placeholder="Ex: 7 anos / cerca de 30" />
+          </div>
+          <div class="form-group">
+            <label for="pd_father_contact">Contacto do pai / responsável (privado)</label>
+            <input type="text" id="pd_father_contact" class="form-control" maxlength="120" placeholder="Telefone — nunca público" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="pd_notes">Notas privadas (opcional)</label>
+            <textarea id="pd_notes" class="form-control" rows="2" maxlength="300" placeholder="Detalhes úteis só para o posto"></textarea>
+          </div>
+        </div>
+
+<div class="form-group">
           <label for="description_public">Descrição pública (segura) *</label>
           <textarea id="description_public" name="description_public" class="form-control" required
             placeholder="Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha..."></textarea>

@@ -16,7 +16,9 @@ const DEMO_CATALOG = {
     { id: 'chaves', name: 'Chaves', icon: '🔑' },
     { id: 'malas', name: 'Malas e mochilas', icon: '🎒' },
     { id: 'docs', name: 'Documentos académicos / profissionais', icon: '📄' },
-    { id: 'outros', name: 'Bens diversos e outros', icon: '📦' }
+    { id: 'outros', name: 'Bens diversos e outros', icon: '📦' },
+    { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
+    { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
   ],
   partners: [
     { id: 'p1', name: 'Esquadra da Polícia – Talatona', type: 'esquadra', municipio: 'Belas', address: 'Talatona' },
@@ -84,6 +86,15 @@ const AchadosPublic = {
     const dateInput = document.getElementById('found_date_approx');
     if (dateInput) dateInput.valueAsDate = new Date();
 
+    // Toggle people-specific fields
+    const peopleBlock = document.getElementById('peopleFields');
+    const togglePeopleFields = () => {
+      const isPeople = catSelect.value === 'crianca' || catSelect.value === 'pessoa';
+      if (peopleBlock) peopleBlock.style.display = isPeople ? 'block' : 'none';
+    };
+    catSelect.addEventListener('change', togglePeopleFields);
+    togglePeopleFields();
+
     const form = document.getElementById('foundForm');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -98,6 +109,16 @@ const AchadosPublic = {
         .filter(Boolean)
         .slice(0, 3);
 
+      const isPeople = form.category.value === 'crianca' || form.category.value === 'pessoa';
+      const private_data = isPeople ? {
+        first_name: (document.getElementById('pd_first_name')?.value || '').trim(),
+        last_name: (document.getElementById('pd_last_name')?.value || '').trim(),
+        nickname: (document.getElementById('pd_nickname')?.value || '').trim(),
+        approx_age: (document.getElementById('pd_approx_age')?.value || '').trim(),
+        father_contact: (document.getElementById('pd_father_contact')?.value || '').trim(),
+        notes: (document.getElementById('pd_notes')?.value || '').trim()
+      } : null;
+
       const payload = {
         type: 'found',
         category: form.category.value,
@@ -108,12 +129,19 @@ const AchadosPublic = {
         found_date_approx: form.found_date_approx.value,
         partner_id: form.partner_id.value,
         finder_contact: form.finder_contact.value.trim(),
-        validation_questions
+        validation_questions,
+        private_data
       };
 
       // Basic client validation
       if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.partner_id || !payload.finder_contact) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Registar achado';
+        return;
+      }
+      if (isPeople && !private_data.first_name && !private_data.nickname) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique pelo menos o primeiro nome ou a alcunha.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
         return;
@@ -258,7 +286,9 @@ const AchadosPublic = {
           ${items.map((it, idx) => `
             <div class="item-card">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
-                <h3>${escapeHtml(it.description_public || it.category)}</h3>
+                <h3>${escapeHtml(it.description_public || it.category)}
+                  ${it.is_priority ? '<span class="badge" style="background:#b91c1c;color:#fff;margin-left:0.4rem;font-size:0.7rem;">Prioridade – Criança</span>' : ''}
+                </h3>
                 ${statusBadge(it.status)}
               </div>
               <div class="meta">
@@ -320,6 +350,15 @@ const AchadosPublic = {
             <input type="text" id="claim_contact" class="form-control" required maxlength="120"
               placeholder="Só o posto / admin verá este contacto" />
           </div>
+          ${it.is_people ? `
+          <div class="form-group" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:0.75rem;">
+            <label style="display:flex;gap:0.5rem;align-items:flex-start;cursor:pointer;">
+              <input type="checkbox" id="ownership_confirmed" required style="margin-top:0.2rem;" />
+              <span style="font-size:0.9rem;line-height:1.4;">
+                Confirmo que sou o responsável / dono legítimo. Sei que declarar falsamente é crime e a polícia será acionada.
+              </span>
+            </label>
+          </div>` : ''}
           <div id="claimMessage"></div>
           <div class="form-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary" id="claimSubmitBtn">Enviar reclamação</button>
@@ -355,6 +394,14 @@ const AchadosPublic = {
       btn.textContent = 'A enviar...';
       msg.innerHTML = '';
 
+      const ownership_confirmed = document.getElementById('ownership_confirmed')
+        ? document.getElementById('ownership_confirmed').checked
+        : true;
+      if (it.is_people && !ownership_confirmed) {
+        msg.innerHTML = `<div class="alert alert-danger">Deve confirmar que é o responsável legítimo.</div>`;
+        return;
+      }
+
       try {
         const res = await fetch(`${API_BASE}/claim`, {
           method: 'POST',
@@ -362,7 +409,8 @@ const AchadosPublic = {
           body: JSON.stringify({
             public_code: it.public_code,
             claimant_contact: contact,
-            answers
+            answers,
+            ownership_confirmed
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -372,9 +420,49 @@ const AchadosPublic = {
           <div class="form-card" style="text-align:center;">
             <div style="font-size:2rem;margin-bottom:0.5rem;">✅</div>
             <h2 style="font-size:1.15rem;margin-bottom:0.5rem;">Reclamação enviada</h2>
-            <p style="color:var(--color-gray-500);font-size:0.95rem;">${escapeHtml(data.message || 'O posto irá analisar.')}</p>
+            <p style="color:var(--color-gray-500);font-size:0.95rem;margin-bottom:1.25rem;">${escapeHtml(data.message || 'O posto irá analisar.')}</p>
+            <div style="border-top:1px solid #e5e7eb;padding-top:1rem;text-align:left;">
+              <h3 style="font-size:1rem;margin-bottom:0.5rem;">Ajudar o projecto Achados AO</h3>
+              <p style="font-size:0.85rem;color:var(--color-gray-500);margin-bottom:0.75rem;">
+                Após a devolução bem-sucedida pode deixar uma contribuição voluntária para manter o projecto (ONG).
+              </p>
+              <div class="form-group">
+                <label for="don_contact">Contacto (opcional)</label>
+                <input type="text" id="don_contact" class="form-control" maxlength="120" placeholder="Telefone ou e-mail" />
+              </div>
+              <div class="form-group">
+                <label for="don_note">Nota / valor pretendido (opcional)</label>
+                <input type="text" id="don_note" class="form-control" maxlength="120" placeholder="Ex: quero ajudar com 2000 Kz" />
+              </div>
+              <button type="button" class="btn btn-secondary" id="donIntentBtn" style="margin-right:0.5rem;">Registar intenção de apoio</button>
+              <a class="btn btn-primary" id="donExternalLink" href="https://achados.ao/doar" target="_blank" rel="noopener">Abrir página de doação</a>
+              <div id="donMessage" style="margin-top:0.75rem;"></div>
+            </div>
           </div>
         `;
+        document.getElementById('donIntentBtn')?.addEventListener('click', async () => {
+          const dmsg = document.getElementById('donMessage');
+          try {
+            const r = await fetch(`${API_BASE}/donation-intent`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                public_code: it.public_code,
+                contact: (document.getElementById('don_contact')?.value || '').trim(),
+                amount_note: (document.getElementById('don_note')?.value || '').trim()
+              })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Falha ao registar');
+            if (d.donation_url) {
+              const a = document.getElementById('donExternalLink');
+              if (a) a.href = d.donation_url;
+            }
+            dmsg.innerHTML = `<div class="alert alert-success">${escapeHtml(d.message || 'Obrigado!')}</div>`;
+          } catch (err) {
+            dmsg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+          }
+        });
       } catch (err) {
         msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
         btn.disabled = false;

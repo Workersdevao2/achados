@@ -147,40 +147,64 @@ const PartnerApp = {
         const qs = (it.validation_questions || []).join(' · ') || '—';
         const badgeCls =
           it.status === 'Entrega pendente' ? 'badge-pendente' :
-          it.status === 'Em validação' ? 'badge-validacao' : 'badge-recebido';
+          it.status === 'Em validação' ? 'badge-validacao' :
+          it.status === 'Devolvido' ? 'badge-devolvido' : 'badge-recebido';
         const photos = safePhotoThumbs(it.photo_urls);
+        const pd = it.private_data || {};
+        const peopleInfo = it.is_people
+          ? `<div style="font-size:0.85rem;margin-top:0.25rem;color:#7f1d1d;">
+               ${escapeHtml([pd.first_name, pd.last_name].filter(Boolean).join(' '))}
+               ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
+               ${pd.approx_age ? ' · ' + escapeHtml(pd.approx_age) : ''}
+             </div>`
+          : '';
+        const holdInfo = it.hold_until
+          ? `<div style="font-size:0.8rem;margin-top:0.25rem;color:${it.hold_active ? '#b45309' : '#047857'};">
+               Hold até: ${escapeHtml(it.hold_until)}${it.hold_active ? ' (activo)' : ' (expirado)'}
+             </div>`
+          : '';
+        const priority = it.is_priority
+          ? '<span class="badge" style="background:#b91c1c;color:#fff;font-size:0.7rem;">Prioridade – Criança</span>'
+          : '';
+        let actions = '';
+        if (it.status === 'Entrega pendente') {
+          actions = `<div class="actions">
+              <button class="btn btn-success" onclick="PartnerApp.confirmReceipt('${escapeHtml(it.id)}')">
+                Confirmar recepção física
+              </button>
+            </div>`;
+        } else if (it.status !== 'Devolvido' && it.status !== 'Encerrado') {
+          actions = `<div class="actions" style="flex-wrap:wrap;">
+              <button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
+                onclick="PartnerApp.editQuestions('${escapeHtml(it.id)}')">Editar perguntas</button>
+              ${it.hold_active ? `<button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
+                onclick="PartnerApp.releaseHold('${escapeHtml(it.id)}')">Libertar hold</button>` : ''}
+              <button class="btn btn-success" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
+                onclick="PartnerApp.confirmReturn('${escapeHtml(it.id)}')">Confirmar devolução</button>
+            </div>`;
+        }
         return `
         <div class="partner-item" data-id="${escapeHtml(it.id)}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
             <div>
-              <strong>${escapeHtml(it.description_public || it.category)}</strong>
+              <strong>${escapeHtml(it.description_public || it.category)}</strong> ${priority}
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                 Código: <code>${escapeHtml(it.public_code)}</code> · ${escapeHtml(it.zone || '')}, ${escapeHtml(it.municipio || '')}
               </div>
+              ${peopleInfo}
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                 Perguntas: ${escapeHtml(qs)}
               </div>
+              ${holdInfo}
               ${photos}
             </div>
             <span class="badge ${badgeCls}">${escapeHtml(it.status)}</span>
           </div>
-          ${it.status === 'Entrega pendente' ? `
-            <div class="actions">
-              <button class="btn btn-success" onclick="PartnerApp.confirmReceipt('${escapeHtml(it.id)}')">
-                Confirmar recepção física
-              </button>
-            </div>
-          ` : `
+          ${it.status !== 'Entrega pendente' && it.received_at ? `
             <p style="font-size:0.85rem;color:var(--color-success);margin-top:0.5rem;">
-              Recebido em ${it.received_at ? new Date(it.received_at + (String(it.received_at).endsWith('Z') ? '' : 'Z')).toLocaleString('pt-AO') : '—'}
-            </p>
-            <div class="actions">
-              <button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
-                onclick="PartnerApp.editQuestions('${escapeHtml(it.id)}')">
-                Editar perguntas
-              </button>
-            </div>
-          `}
+              Recebido em ${new Date(it.received_at + (String(it.received_at).endsWith('Z') ? '' : 'Z')).toLocaleString('pt-AO')}
+            </p>` : ''}
+          ${actions}
         </div>`;
       }).join('');
     } catch (err) {
@@ -369,6 +393,56 @@ const PartnerApp = {
    * @param {{ title: string, body: string, confirmLabel?: string, cancelLabel?: string, showCancel?: boolean }} opts
    * @returns {Promise<boolean>} true if confirmed
    */
+  async releaseHold(itemId) {
+    const ok = await this.showModal({
+      title: 'Libertar hold',
+      body: 'Confirma que quer libertar o período de carência de 7 dias para este item?',
+      confirmLabel: 'Libertar'
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`${API_BASE}/partner/data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: this.token, action: 'release_hold', data: { item_id: itemId } })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha');
+      await this.loadItems();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message, confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async confirmReturn(itemId) {
+    const ok = await this.showModal({
+      title: 'Confirmar devolução',
+      body: 'Confirma que o objecto / pessoa foi entregue ao legítimo responsável? Isto marca o item como Devolvido.',
+      confirmLabel: 'Confirmar devolução'
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`${API_BASE}/partner/data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: this.token, action: 'confirm_return', data: { item_id: itemId } })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha');
+      await this.loadItems();
+      if (data.show_donation_cta) {
+        await this.showModal({
+          title: 'Devolvido',
+          body: 'Item marcado como Devolvido. O reclamante pode agora ver a opção de apoiar o projecto.',
+          confirmLabel: 'OK',
+          showCancel: false
+        });
+      }
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message, confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
   showModal({ title, body, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
     return new Promise((resolve) => {
       this._modalMode = 'confirm';

@@ -1,7 +1,8 @@
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
  * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /admin/data,
- *         /cloudinary/sign
+ *         /cloudinary/sign, /donation-intent
+ * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
  *
  * Secrets (set via wrangler secret put):
  *   - ADMIN_PASSWORD (required for admin)
@@ -31,6 +32,11 @@ const CLAIMABLE_ITEM_STATUSES = ['Recebido no posto', 'Em validação'];
 const MAX_ACTIVE_CLAIMS = 3;
 const MAX_QUESTIONS = 3;
 const POINTS_PER_CONFIRM = 10;
+const PEOPLE_CATEGORIES = ['crianca', 'pessoa'];
+const HOLD_DAYS = 7;
+/** Placeholder external donation link – replace with real ONG account when available */
+const DONATION_EXTERNAL_URL = 'https://achados.ao/doar';
+const DONATION_IBAN_HINT = 'Contacte a equipa Achados AO para dados bancários da ONG.';
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -150,7 +156,9 @@ async function getCatalog(env) {
       { id: 'chaves', name: 'Chaves', icon: '🔑' },
       { id: 'malas', name: 'Malas e mochilas', icon: '🎒' },
       { id: 'docs', name: 'Documentos académicos / profissionais', icon: '📄' },
-      { id: 'outros', name: 'Bens diversos e outros', icon: '📦' }
+      { id: 'outros', name: 'Bens diversos e outros', icon: '📦' },
+      { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
+      { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
     ],
     partners
   };
@@ -179,11 +187,34 @@ async function handleSubmit(request, env) {
     partner_id,
     finder_contact,
     photo_urls = [],
-    validation_questions = []
+    validation_questions = [],
+    private_data = null
   } = body;
 
   if (!category || !description_public || !zone || !municipio || !partner_id || !finder_contact) {
     return error('Campos obrigatórios em falta');
+  }
+
+  const isPeople = PEOPLE_CATEGORIES.includes(category);
+
+  // For people categories, require basic name fields inside private_data
+  let privatePayload = {};
+  if (isPeople) {
+    const pd = private_data && typeof private_data === 'object' ? private_data : {};
+    const first = String(pd.first_name || '').trim();
+    const last = String(pd.last_name || '').trim();
+    const nick = String(pd.nickname || '').trim();
+    if (!first && !nick) {
+      return error('Para criança/pessoa indique pelo menos o primeiro nome ou a alcunha.');
+    }
+    privatePayload = {
+      first_name: first,
+      last_name: last,
+      nickname: nick,
+      approx_age: String(pd.approx_age || '').trim(),
+      father_contact: String(pd.father_contact || '').trim(),
+      notes: String(pd.notes || '').trim()
+    };
   }
 
   const sensitive = /\b\d{6,}\b|BI\s*\d|passaporte\s*\d/i;
@@ -207,19 +238,22 @@ async function handleSubmit(request, env) {
     INSERT INTO items (
       id, public_code, category, description_public, zone, municipio, provincia,
       found_date_approx, photo_urls_json, status, partner_id, finder_contact,
-      validation_questions_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?)
+      validation_questions_json, private_data_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?, ?)
   `).bind(
     id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
-    partner_id, finder_contact.trim(), JSON.stringify(questions)
+    partner_id, finder_contact.trim(), JSON.stringify(questions),
+    JSON.stringify(privatePayload)
   ).run();
 
   return json({
     ok: true,
     public_code,
     status: 'Entrega pendente',
-    message: 'Registo criado. Entregue o objecto físico no posto escolhido.'
+    message: isPeople
+      ? 'Registo criado. Entregue a informação / fotografia no posto escolhido se aplicável.'
+      : 'Registo criado. Entregue o objecto físico no posto escolhido.'
   });
 }
 
@@ -232,7 +266,7 @@ async function handlePublicItems(url, env) {
   let sql = `
     SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
            i.provincia, i.found_date_approx, i.status, i.photo_urls_json,
-           i.validation_questions_json,
+           i.validation_questions_json, i.private_data_json, i.hold_until,
            p.name AS partner_name
     FROM items i
     LEFT JOIN partners p ON p.id = i.partner_id
@@ -247,40 +281,83 @@ async function handlePublicItems(url, env) {
   }
   if (municipio) {
     sql += ` AND lower(i.municipio) LIKE ?`;
-    params.push(`%${municipio}%`);
+    params.push('%' + municipio + '%');
   }
   if (q) {
-    sql += ` AND (lower(i.description_public) LIKE ? OR lower(i.zone) LIKE ?)`;
-    params.push(`%${q}%`, `%${q}%`);
+    // Search public description/zone OR (for people) first_name / nickname inside private JSON
+    sql += ` AND (
+      lower(i.description_public) LIKE ? OR lower(i.zone) LIKE ? OR lower(i.public_code) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.first_name'), '')) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.nickname'), '')) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.last_name'), '')) LIKE ?
+    )`;
+    const like = '%' + q + '%';
+    params.push(like, like, like, like, like, like);
   }
 
-  sql += ` ORDER BY i.created_at DESC LIMIT 50`;
+  sql += ` ORDER BY
+    CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END,
+    i.created_at DESC
+    LIMIT 50`;
 
   const stmt = env.DB.prepare(sql);
   const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
 
-  // Public: expose only whether questions exist + count (not the text) for claim UI.
-  // Actual questions are returned only when opening claim form via a dedicated safe path
-  // or embedded as "has_questions". We return questions only for claimable items
-  // because claimants need them — still private from search list presentation.
   const items = (results || []).map((row) => {
     const questions = parseJsonArray(row.validation_questions_json);
     const claimable = CLAIMABLE_ITEM_STATUSES.includes(row.status);
-    return {
+    const isPeople = PEOPLE_CATEGORIES.includes(row.category);
+
+    // Parse private data only server-side; never expose full object or sensitive fields
+    let safeName = null;
+    let nickname = null;
+    if (isPeople) {
+      try {
+        const pd = JSON.parse(row.private_data_json || '{}');
+        safeName = (pd.first_name || '').trim() || null;
+        nickname = (pd.nickname || '').trim() || null;
+      } catch (_) {}
+    }
+
+    const base = {
       id: row.id,
       public_code: row.public_code,
       category: row.category,
-      description_public: row.description_public,
       zone: row.zone,
       municipio: row.municipio,
       provincia: row.provincia,
       found_date_approx: row.found_date_approx,
       status: row.status,
       partner_name: row.partner_name,
+      claimable,
+      is_priority: row.category === 'crianca',
+      hold_until: row.hold_until || null
+    };
+
+    if (isPeople) {
+      // Limited public surface for children/people
+      return {
+        ...base,
+        description_public: safeName
+          ? (nickname ? `${safeName} (“${nickname}”)` : safeName)
+          : (nickname || 'Pessoa / criança registada'),
+        first_name: safeName,
+        nickname,
+        // Never return face photos publicly for people; keep empty list
+        photo_urls: [],
+        validation_questions: claimable ? questions : [],
+        // Explicit flags for UI
+        is_people: true
+      };
+    }
+
+    // Objects / documents – existing behaviour
+    return {
+      ...base,
+      description_public: row.description_public,
       photo_urls: parseJsonArray(row.photo_urls_json),
-      // Questions are needed to claim; only for claimable statuses
       validation_questions: claimable ? questions : [],
-      claimable
+      is_people: false
     };
   });
 
@@ -299,6 +376,7 @@ async function handleClaim(request, env) {
   const public_code = String(body.public_code || '').trim().toUpperCase();
   const claimant_contact = String(body.claimant_contact || '').trim();
   const answers = Array.isArray(body.answers) ? body.answers.map((a) => String(a || '').trim()) : [];
+  const ownership_confirmed = body.ownership_confirmed === true;
 
   if (!public_code || !claimant_contact) {
     return error('Código público e contacto são obrigatórios');
@@ -308,13 +386,18 @@ async function handleClaim(request, env) {
   }
 
   const item = await env.DB.prepare(
-    `SELECT id, public_code, status, partner_id, validation_questions_json, deleted_at
+    `SELECT id, public_code, status, partner_id, category, validation_questions_json, deleted_at
      FROM items WHERE public_code = ?`
   ).bind(public_code).first();
 
   if (!item || item.deleted_at) return error('Código não encontrado', 404);
   if (!CLAIMABLE_ITEM_STATUSES.includes(item.status)) {
     return error('Este item ainda não está disponível para reclamação (só após recepção no posto).');
+  }
+
+  // Stronger ownership confirmation required for people / children
+  if (PEOPLE_CATEGORIES.includes(item.category) && !ownership_confirmed) {
+    return error('Deve confirmar explicitamente que é o responsável / dono legítimo. Declaração falsa é crime.');
   }
 
   const questions = parseJsonArray(item.validation_questions_json);
@@ -339,7 +422,8 @@ async function handleClaim(request, env) {
 
   return json({
     ok: true,
-    message: 'Reclamação registada. O posto irá analisar e poderá contactá-lo.'
+    message: 'Reclamação registada. O posto irá analisar e poderá contactá-lo.',
+    requires_hold: PEOPLE_CATEGORIES.includes(item.category)
   });
 }
 
@@ -400,21 +484,45 @@ async function handlePartner(request, env) {
   if (action === 'list_items') {
     const { results } = await env.DB.prepare(`
       SELECT id, public_code, category, description_public, zone, municipio,
-             found_date_approx, status, received_at, created_at,
-             validation_questions_json, photo_urls_json
+             found_date_approx, status, received_at, created_at, hold_until,
+             validation_questions_json, photo_urls_json, private_data_json
       FROM items
       WHERE partner_id = ?
         AND deleted_at IS NULL
-        AND status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
-      ORDER BY created_at DESC
+        AND status IN ('Entrega pendente', 'Recebido no posto', 'Em validação', 'Devolvido')
+      ORDER BY
+        CASE WHEN category = 'crianca' THEN 0 ELSE 1 END,
+        created_at DESC
       LIMIT 100
     `).bind(partner.id).all();
 
-    const items = (results || []).map((row) => ({
-      ...row,
-      validation_questions: parseJsonArray(row.validation_questions_json),
-      photo_urls: parseJsonArray(row.photo_urls_json)
-    }));
+    const items = (results || []).map((row) => {
+      let private_data = {};
+      try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) {}
+      const holdActive = row.hold_until
+        ? (Date.parse(String(row.hold_until).replace(' ', 'T') + 'Z') > Date.now())
+        : false;
+      return {
+        id: row.id,
+        public_code: row.public_code,
+        category: row.category,
+        description_public: row.description_public,
+        zone: row.zone,
+        municipio: row.municipio,
+        found_date_approx: row.found_date_approx,
+        status: row.status,
+        received_at: row.received_at,
+        created_at: row.created_at,
+        hold_until: row.hold_until,
+        hold_active: holdActive,
+        is_priority: row.category === 'crianca',
+        is_people: PEOPLE_CATEGORIES.includes(row.category),
+        validation_questions: parseJsonArray(row.validation_questions_json),
+        photo_urls: parseJsonArray(row.photo_urls_json),
+        // Partner may see private fields needed for matching (not public)
+        private_data: PEOPLE_CATEGORIES.includes(row.category) ? private_data : undefined
+      };
+    });
     return json({ ok: true, items });
   }
 
@@ -549,12 +657,56 @@ async function handlePartner(request, env) {
     `).bind(newStatus, note, claimId).run();
 
     if (newStatus === 'aceite' && claim.item_status !== 'Devolvido' && claim.item_status !== 'Encerrado') {
+      // Start 7-day carência
       await env.DB.prepare(`
-        UPDATE items SET status = 'Em validação', updated_at = datetime('now') WHERE id = ?
+        UPDATE items
+        SET status = 'Em validação',
+            hold_until = datetime('now', '+7 days'),
+            updated_at = datetime('now')
+        WHERE id = ?
       `).bind(claim.item_id).run();
     }
 
     return json({ ok: true, status: newStatus });
+  }
+
+  // ---- Phase 3: release_hold (partner) ----
+  if (action === 'release_hold') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+    const item = await env.DB.prepare(
+      `SELECT id, partner_id, status, hold_until, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+    await env.DB.prepare(`
+      UPDATE items SET hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, hold_until: null, message: 'Hold libertado. Pode confirmar a devolução.' });
+  }
+
+  // ---- Phase 3: confirm_return (partner) – only if hold expired or cleared ----
+  if (action === 'confirm_return') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+    const item = await env.DB.prepare(
+      `SELECT id, partner_id, status, hold_until, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+    if (item.status === 'Devolvido' || item.status === 'Encerrado') {
+      return error('Item já está devolvido ou encerrado');
+    }
+    if (item.hold_until) {
+      const holdTs = Date.parse(item.hold_until.replace(' ', 'T') + 'Z');
+      if (!Number.isNaN(holdTs) && holdTs > Date.now()) {
+        return error('Ainda em período de carência (7 dias). Liberte o hold ou aguarde o prazo.', 409);
+      }
+    }
+    await env.DB.prepare(`
+      UPDATE items SET status = 'Devolvido', hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, status: 'Devolvido', show_donation_cta: true });
   }
 
   return error('Acção desconhecida');
@@ -655,7 +807,7 @@ async function handleAdmin(request, env) {
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
              i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
-             i.photo_urls_json, p.name AS partner_name
+             i.photo_urls_json, i.hold_until, i.private_data_json, p.name AS partner_name
       FROM items i
       LEFT JOIN partners p ON p.id = i.partner_id
     `;
@@ -669,13 +821,27 @@ async function handleAdmin(request, env) {
       params.push(statusFilter);
     }
     if (where.length) sql += ` WHERE ` + where.join(' AND ');
-    sql += ` ORDER BY i.created_at DESC LIMIT 100`;
+    sql += ` ORDER BY CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END, i.created_at DESC LIMIT 100`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
-    const items = (results || []).map((row) => ({
-      ...row,
-      photo_urls: parseJsonArray(row.photo_urls_json)
-    }));
+    const items = (results || []).map((row) => {
+      let private_data = undefined;
+      if (PEOPLE_CATEGORIES.includes(row.category)) {
+        try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) { private_data = {}; }
+      }
+      const holdActive = row.hold_until
+        ? (Date.parse(String(row.hold_until).replace(' ', 'T') + 'Z') > Date.now())
+        : false;
+      return {
+        ...row,
+        photo_urls: parseJsonArray(row.photo_urls_json),
+        private_data,
+        hold_active: holdActive,
+        is_priority: row.category === 'crianca',
+        is_people: PEOPLE_CATEGORIES.includes(row.category),
+        private_data_json: undefined
+      };
+    });
     return json({ ok: true, items });
   }
 
@@ -703,18 +869,27 @@ async function handleAdmin(request, env) {
     if (!ALLOWED_STATUSES.includes(newStatus)) return error('Estado inválido');
 
     const item = await env.DB.prepare(
-      `SELECT id, status, deleted_at FROM items WHERE id = ?`
+      `SELECT id, status, hold_until, deleted_at FROM items WHERE id = ?`
     ).bind(itemId).first();
     if (!item) return error('Item não encontrado', 404);
     if (item.deleted_at) return error('Item eliminado — não é possível alterar o estado');
+
+    // Block Devolvido while 7-day hold is still active (unless admin also clears hold first)
+    if (newStatus === 'Devolvido' && item.hold_until) {
+      const holdTs = Date.parse(String(item.hold_until).replace(' ', 'T') + 'Z');
+      if (!Number.isNaN(holdTs) && holdTs > Date.now()) {
+        return error('Item ainda em carência de 7 dias. Liberte o hold primeiro ou aguarde o prazo.', 409);
+      }
+    }
 
     const extra =
       newStatus === 'Recebido no posto' && item.status === 'Entrega pendente'
         ? `, received_at = datetime('now')`
         : '';
+    const clearHold = newStatus === 'Devolvido' ? `, hold_until = NULL` : '';
 
     await env.DB.prepare(`
-      UPDATE items SET status = ?, updated_at = datetime('now')${extra} WHERE id = ?
+      UPDATE items SET status = ?, updated_at = datetime('now')${extra}${clearHold} WHERE id = ?
     `).bind(newStatus, itemId).run();
 
     return json({ ok: true, status: newStatus });
@@ -782,11 +957,39 @@ async function handleAdmin(request, env) {
 
     if (newStatus === 'aceite' && claim.item_status !== 'Devolvido' && claim.item_status !== 'Encerrado') {
       await env.DB.prepare(`
-        UPDATE items SET status = 'Em validação', updated_at = datetime('now') WHERE id = ?
+        UPDATE items
+        SET status = 'Em validação',
+            hold_until = datetime('now', '+7 days'),
+            updated_at = datetime('now')
+        WHERE id = ?
       `).bind(claim.item_id).run();
     }
 
     return json({ ok: true, status: newStatus });
+  }
+
+  // Admin force release hold
+  if (action === 'release_hold') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id obrigatório');
+    const item = await env.DB.prepare(
+      `SELECT id, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    await env.DB.prepare(`
+      UPDATE items SET hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, hold_until: null });
+  }
+
+  if (action === 'list_donations') {
+    const { results } = await env.DB.prepare(`
+      SELECT id, item_id, public_code, contact, amount_note, created_at
+      FROM donations_intent
+      ORDER BY created_at DESC
+      LIMIT 100
+    `).all();
+    return json({ ok: true, donations: results || [] });
   }
 
   if (action === 'list_points') {
@@ -835,6 +1038,38 @@ async function handleAdmin(request, env) {
   }
 
   return error('Acção desconhecida');
+}
+
+// ---------- Public donation intent (no payment data) ----------
+async function handleDonationIntent(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+  const public_code = String(body.public_code || '').trim().toUpperCase() || null;
+  const contact = String(body.contact || '').trim() || null;
+  const amount_note = String(body.amount_note || '').trim() || null;
+  let item_id = null;
+  if (public_code) {
+    const item = await env.DB.prepare(
+      `SELECT id FROM items WHERE public_code = ? AND deleted_at IS NULL`
+    ).bind(public_code).first();
+    item_id = item?.id || null;
+  }
+  const id = generateId();
+  await env.DB.prepare(`
+    INSERT INTO donations_intent (id, item_id, public_code, contact, amount_note)
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(id, item_id, public_code, contact, amount_note).run();
+
+  return json({
+    ok: true,
+    message: 'Obrigado. A sua intenção de apoio foi registada.',
+    donation_url: DONATION_EXTERNAL_URL,
+    iban_hint: DONATION_IBAN_HINT
+  });
 }
 
 // ---------- Cloudinary signed upload (browser → Worker for signature → Cloudinary) ----------
@@ -959,6 +1194,10 @@ export default {
         return await handleCloudinarySign(request, env);
       }
 
+      if (path === '/donation-intent' && request.method === 'POST') {
+        return await handleDonationIntent(request, env);
+      }
+
       return error('Not found', 404);
     } catch (err) {
       console.error(err);
@@ -967,6 +1206,21 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(purgeDeletedItems(env));
+    ctx.waitUntil((async () => {
+      await purgeDeletedItems(env);
+      // Auto-release expired holds
+      try {
+        const res = await env.DB.prepare(`
+          UPDATE items
+          SET hold_until = NULL, updated_at = datetime('now')
+          WHERE hold_until IS NOT NULL
+            AND hold_until < datetime('now')
+            AND deleted_at IS NULL
+        `).run();
+        console.log('autoReleaseHolds: changes=', res.meta?.changes || 0);
+      } catch (e) {
+        console.error('autoReleaseHolds failed', e);
+      }
+    })());
   }
 };

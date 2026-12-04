@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS items (
   partner_id TEXT,
   finder_contact TEXT,          -- private
   validation_questions_json TEXT DEFAULT '[]',  -- private; array of short strings
+  private_data_json TEXT DEFAULT '{}',      -- Phase 3: children/people private fields (never public)
+  hold_until TEXT,                          -- Phase 3: ISO datetime for 7-day carência
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   received_at TEXT,
@@ -82,3 +84,33 @@ INSERT OR IGNORE INTO partners (id, name, type, address, municipio, provincia, a
 ('p1', 'Esquadra da Polícia – Talatona', 'esquadra', 'Talatona', 'Belas', 'Luanda', 'demo-token-talatona-2026', 'active'),
 ('p2', 'Bombeiros – Maianga', 'bombeiros', 'Maianga', 'Luanda', 'Luanda', 'demo-token-maianga-2026', 'active'),
 ('p3', 'Administração Municipal – Viana', 'admin', 'Viana', 'Viana', 'Luanda', 'demo-token-viana-2026', 'active');
+
+-- ============================================================
+-- Phase 3 additive migration (children / people / 7-day hold / donations)
+-- Safe to re-run on a fresh DB (CREATE IF NOT EXISTS).
+-- On an existing D1 that already has items/claims: run the ALTER block once.
+-- If a column already exists, the ALTER will error — ignore that error and continue.
+-- ============================================================
+
+-- New columns on items (run once on existing D1)
+-- ALTER TABLE items ADD COLUMN private_data_json TEXT DEFAULT '{}';
+-- ALTER TABLE items ADD COLUMN hold_until TEXT;
+
+-- Prefer creating a migration-friendly version that works on both fresh and existing:
+-- D1 / SQLite: ADD COLUMN is additive; re-running fails only if column exists.
+
+ALTER TABLE items ADD COLUMN private_data_json TEXT DEFAULT '{}';
+ALTER TABLE items ADD COLUMN hold_until TEXT;
+
+CREATE TABLE IF NOT EXISTS donations_intent (
+  id TEXT PRIMARY KEY,
+  item_id TEXT,
+  public_code TEXT,
+  contact TEXT,
+  amount_note TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_items_hold_until ON items(hold_until);
+CREATE INDEX IF NOT EXISTS idx_donations_created ON donations_intent(created_at);
+CREATE INDEX IF NOT EXISTS idx_donations_item ON donations_intent(item_id);
