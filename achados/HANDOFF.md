@@ -1,7 +1,7 @@
 # HANDOFF – Achados AO (Perdidos e Achados)
 
 **Last updated:** 2026-12-05  
-**Status:** Phase 3 **fully complete and live** (2026-12-05). Code + remote D1 schema + secrets + Worker deploy + static redeploy + verification checklist done. Ready for Phase 4 product decisions.
+**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05): code + remote D1 partner columns + Worker deploy + static redeploy + owner confirmation. Remaining Phase 4 items are product decisions only.
 
 This file exists so another AI (or human) can pick up exactly where the previous session stopped, without losing context.
 
@@ -13,18 +13,20 @@ This file exists so another AI (or human) can pick up exactly where the previous
 Target: non-profit / ONG model with eventual government support.  
 Language: Portuguese (Angola). Primary market: Angola / Portuguese-speaking Africa.
 
-**Current live stack (Phase 1–3, working):**
+**Current live stack (Phase 1–3 + partner registration, working):**
 - Static site: pure HTML/CSS/JS (no framework, no hydration)
 - Cloudflare Pages (static) + Cloudflare Worker + D1 + KV
 - Signed Cloudinary photo uploads (secret never leaves Worker)
-- Partner area (token auth, hashed)
-- Admin panel (password + 8 h KV session)
+- Partner area (token auth, hashed) + **public self-registration** (`parceiro-registo.html` → pending → admin approve/reject)
+- Admin panel (password + 8 h KV session); partners tab approve/reject + one-time token
+- Active partners can self-rotate token (`rotate_token`)
 - Claims flow + points ledger (10 pts to finder on partner `confirm_receipt`)
 - Soft-delete + daily 30-day purge cron
 - Categories **crianca** / **pessoa** with `private_data_json` (server-side privacy)
 - 7-day hold (`hold_until`) on claim accept; release by partner, admin, or cron
 - Donation intent (`POST /donation-intent`) + external link; admin Doações tab
 - Partner/admin listings prioritise children
+- Homepage hero cycles four images (A–D)
 
 **Location of code:** `/home/workdir/artifacts/achados/`  
 **Live API:** `https://achados-api.dioboss15.workers.dev`  
@@ -284,20 +286,22 @@ achados/
 
 ## 6. Immediate next action for the next AI
 
-**Phase 3 is closed (2026-12-05).** Do not re-run schema/deploy/verification unless the owner reports a regression.
+**Phase 3 is closed (2026-12-05). Partner self-registration is live (2026-12-05).** Do not re-run schema/deploy/verification unless the owner reports a regression.
 
 ### Done (ops log)
 - Remote D1: `private_data_json`, `hold_until`, `donations_intent` + indexes present
+- Remote D1 partners: `contact_name`, `application_note`, `admin_note`, `applied_at` + `idx_partners_status` (applied 2026-12-05; full `schema.sql` re-run fails on existing Phase 3 ALTERs — use per-column `--command` for additive migrations)
 - Secrets set: `ADMIN_PASSWORD`, `CLOUDINARY_API_SECRET`
-- Worker deployed; static site redeployed
-- Verification checklist (section 4.7) walked by owner
+- Worker deployed (`/partner/register`, `approve_partner`, `reject_partner`, `rotate_token`); static redeployed including `parceiro-registo.html`
+- Partner registration smoke-tested by owner (working)
+- Verification checklist (section 4.7) walked by owner (Phase 3)
 
 ### Open product items (Phase 4 candidates — need owner decision)
 1. **Donation details** – Replace placeholder `DONATION_EXTERNAL_URL` (`https://achados.ao/doar` in Worker) and any public CTA with real ONG URL / IBAN when available.
 2. **Ownership warning text** – Current Portuguese in `js/public.js`:
    > “Confirmo que sou o responsável / dono legítimo. Sei que declarar falsamente é crime e a polícia será acionada.”
    Change only if the owner wants different legal wording.
-3. **Partner / points cadastro** – **Code done (2026-12-05):** `parceiro-registo.html` → `POST /partner/register` (pending) → admin approve/reject + one-time token; partner self `rotate_token`. **Ops still needed:** run D1 ALTER for partner columns on remote, redeploy Worker + static.
+3. **Partner / points cadastro** – **Closed (live).** Further work only if owner wants extra onboarding UX, production tokens beyond demos, or more partner types.
 4. **Sensitive-data hardening** – Vision item: stronger storage/handling of private fields (later).
 5. **Map** – Explicitly deferred; do not build unless the owner reverses that decision.
 6. **Testing / presentation window** – Jan–Feb target; prep demo data and production tokens as needed.
@@ -333,7 +337,7 @@ head -100 worker/src/index.js
 ls js/ *.html
 ```
 
-Phase 3 is live. For any new work: read section 6 (open product items), clarify with the owner, plan minimal diffs, wait for approval, then implement. Section 4 remains the historical plan for Phase 3 (already executed).
+Phase 3 + partner self-registration are live. For any new work: read section 6 (open product items), clarify with the owner, plan minimal diffs, wait for approval, then implement. Section 4 remains the historical plan for Phase 3 (already executed).
 
 ---
 
