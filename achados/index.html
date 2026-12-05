@@ -51,6 +51,26 @@
           decoding="async"
           id="heroImgB"
         />
+        <img
+          src="assets/hero-c.jpeg"
+          alt="Criança a correr para a mãe na marginal de Luanda"
+          class="hero-img"
+          width="1408"
+          height="768"
+          loading="eager"
+          decoding="async"
+          id="heroImgC"
+        />
+        <img
+          src="assets/hero-d.jpeg"
+          alt="Entrega de documento num ponto Multicaixa / agente autorizado"
+          class="hero-img"
+          width="1408"
+          height="768"
+          loading="eager"
+          decoding="async"
+          id="heroImgD"
+        />
       </div>
       <div class="hero-content">
         <h1>
@@ -118,15 +138,16 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (window.AchadosPublic) AchadosPublic.renderHomeCategories();
 
-      // Hero crossfade: 6s hold, fade between A and B (homepage only)
-      const imgA = document.getElementById('heroImgA');
-      const imgB = document.getElementById('heroImgB');
-      if (imgA && imgB && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        let showA = true;
+      // Hero crossfade: 6s hold, cycle A → B → C → D (homepage only)
+      const heroImgs = ['heroImgA', 'heroImgB', 'heroImgC', 'heroImgD']
+        .map((id) => document.getElementById(id))
+        .filter(Boolean);
+      if (heroImgs.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        let idx = 0;
         setInterval(() => {
-          showA = !showA;
-          imgA.classList.toggle('is-active', showA);
-          imgB.classList.toggle('is-active', !showA);
+          heroImgs[idx].classList.remove('is-active');
+          idx = (idx + 1) % heroImgs.length;
+          heroImgs[idx].classList.add('is-active');
         }, 6000);
       }
     });
