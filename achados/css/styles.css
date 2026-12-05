@@ -172,10 +172,40 @@ main {
   background: var(--color-dark);
   color: var(--color-white);
   border-radius: var(--radius);
-  padding: 1.75rem 1.25rem;
+  padding: 0;
   margin-bottom: 1.5rem;
   position: relative;
   overflow: hidden;
+}
+
+.hero-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1408 / 768;
+  max-height: 280px;
+  overflow: hidden;
+  background: var(--color-gray-900);
+}
+
+.hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  transition: opacity 0.9s ease-in-out;
+  pointer-events: none;
+}
+
+.hero-img.is-active {
+  opacity: 1;
+  z-index: 1;
+}
+
+.hero-content {
+  padding: 1.5rem 1.25rem 1.75rem;
 }
 
 .hero h1 {
@@ -197,6 +227,11 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-img { transition: none; }
+  .hero-img:not(.is-active) { display: none; }
 }
 
 .search-box {
@@ -467,6 +502,7 @@ textarea.form-control {
 @media (min-width: 640px) {
   .hero h1 { font-size: 1.85rem; }
   .hero-actions { flex-direction: row; }
+  .hero-media { max-height: 320px; }
   .card-grid { grid-template-columns: repeat(2, 1fr); }
   .form-actions { flex-direction: row; }
   .btn-block-sm { width: auto; }
@@ -486,7 +522,9 @@ textarea.form-control {
   }
   .header-inner { padding: 0.9rem 1.5rem; }
   main { padding: 1.75rem 1.5rem 3.5rem; }
-  .hero { padding: 2.25rem 2rem; }
+  .hero { padding: 0; }
+  .hero-media { max-height: 360px; }
+  .hero-content { padding: 2rem 2rem 2.25rem; }
   .card-grid { grid-template-columns: repeat(3, 1fr); }
   .logo-img { height: 48px; }
 }

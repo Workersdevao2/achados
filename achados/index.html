@@ -30,20 +30,44 @@
 
   <main>
     <section class="hero">
-      <h1>
-        Encontrou? Registe e entregue num ponto seguro.<br />
-        <span class="highlight">Perdeu? Pesquise e saiba onde procurar.</span>
-      </h1>
-      <p>A plataforma angolana que liga cidadãos, instituições e documentos perdidos — começando por Luanda.</p>
+      <div class="hero-media" aria-hidden="false">
+        <img
+          src="assets/hero-a.jpeg"
+          alt="Mulher a fotografar documentos e objectos encontrados na marginal de Luanda"
+          class="hero-img is-active"
+          width="1408"
+          height="768"
+          loading="eager"
+          decoding="async"
+          id="heroImgA"
+        />
+        <img
+          src="assets/hero-b.jpeg"
+          alt="Documentos e objectos encontrados sobre o muro da marginal de Luanda"
+          class="hero-img"
+          width="1408"
+          height="768"
+          loading="eager"
+          decoding="async"
+          id="heroImgB"
+        />
+      </div>
+      <div class="hero-content">
+        <h1>
+          Encontrou? Registe e entregue num ponto seguro.<br />
+          <span class="highlight">Perdeu? Pesquise e saiba onde procurar.</span>
+        </h1>
+        <p>A plataforma angolana que liga cidadãos, instituições e documentos perdidos — começando por Luanda.</p>
 
-      <form class="search-box" action="pesquisar.html" method="get">
-        <input type="search" name="q" placeholder="Pesquisar: BI, passaporte, chaves, telemóvel..." aria-label="Pesquisar" />
-        <button type="submit">Pesquisar</button>
-      </form>
+        <form class="search-box" action="pesquisar.html" method="get">
+          <input type="search" name="q" placeholder="Pesquisar: BI, passaporte, chaves, telemóvel..." aria-label="Pesquisar" />
+          <button type="submit">Pesquisar</button>
+        </form>
 
-      <div class="hero-actions">
-        <a href="encontrei.html" class="btn btn-primary">Registar algo encontrado</a>
-        <a href="pesquisar.html" class="btn btn-secondary" style="background:rgba(255,255,255,0.12);color:white;border-color:rgba(255,255,255,0.25);">Perdi um objecto</a>
+        <div class="hero-actions">
+          <a href="encontrei.html" class="btn btn-primary">Registar algo encontrado</a>
+          <a href="pesquisar.html" class="btn btn-secondary" style="background:rgba(255,255,255,0.12);color:white;border-color:rgba(255,255,255,0.25);">Perdi um objecto</a>
+        </div>
       </div>
     </section>
 
@@ -93,6 +117,18 @@
     // Load categories on home
     document.addEventListener('DOMContentLoaded', () => {
       if (window.AchadosPublic) AchadosPublic.renderHomeCategories();
+
+      // Hero crossfade: 4s hold, fade between A and B (homepage only)
+      const imgA = document.getElementById('heroImgA');
+      const imgB = document.getElementById('heroImgB');
+      if (imgA && imgB && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        let showA = true;
+        setInterval(() => {
+          showA = !showA;
+          imgA.classList.toggle('is-active', showA);
+          imgB.classList.toggle('is-active', !showA);
+        }, 4000);
+      }
     });
   </script>
 </body>
