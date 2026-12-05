@@ -1,7 +1,7 @@
 # HANDOFF – Achados AO (Perdidos e Achados)
 
-**Last updated:** 2026-12-04  
-**Status:** Phase 3 implementation **completed** (2026-12-04). Schema + Worker + public/partner/admin UI updated. Awaiting remote D1 migration + deploy + verification.
+**Last updated:** 2026-12-05  
+**Status:** Phase 3 **fully complete and live** (2026-12-05). Code + remote D1 schema + secrets + Worker deploy + static redeploy + verification checklist done. Ready for Phase 4 product decisions.
 
 This file exists so another AI (or human) can pick up exactly where the previous session stopped, without losing context.
 
@@ -13,7 +13,7 @@ This file exists so another AI (or human) can pick up exactly where the previous
 Target: non-profit / ONG model with eventual government support.  
 Language: Portuguese (Angola). Primary market: Angola / Portuguese-speaking Africa.
 
-**Current live stack (already working):**
+**Current live stack (Phase 1–3, working):**
 - Static site: pure HTML/CSS/JS (no framework, no hydration)
 - Cloudflare Pages (static) + Cloudflare Worker + D1 + KV
 - Signed Cloudinary photo uploads (secret never leaves Worker)
@@ -21,8 +21,14 @@ Language: Portuguese (Angola). Primary market: Angola / Portuguese-speaking Afri
 - Admin panel (password + 8 h KV session)
 - Claims flow + points ledger (10 pts to finder on partner `confirm_receipt`)
 - Soft-delete + daily 30-day purge cron
+- Categories **crianca** / **pessoa** with `private_data_json` (server-side privacy)
+- 7-day hold (`hold_until`) on claim accept; release by partner, admin, or cron
+- Donation intent (`POST /donation-intent`) + external link; admin Doações tab
+- Partner/admin listings prioritise children
 
-**Location of code:** `/home/workdir/artifacts/achados/`
+**Location of code:** `/home/workdir/artifacts/achados/`  
+**Live API:** `https://achados-api.dioboss15.workers.dev`  
+**API_BASE** in `js/public.js`, `js/partner.js`, `js/admin.js` points to that URL.
 
 ---
 
@@ -246,24 +252,28 @@ achados/
 │   └── character.jpeg
 ├── worker/
 │   ├── wrangler.toml
-│   ├── schema.sql          # partners, items, claims, points_ledger
-│   └── src/index.js        # ~972 lines – all current API
+│   ├── schema.sql          # partners, items, claims, points_ledger, donations_intent
+│   └── src/index.js        # Phase 1–3 API (submit, claim, hold, donation-intent, …)
 ├── README.md
 └── HANDOFF.md              # this file
 ```
 
-**Key existing behaviour:**
-- Categories currently: documents & objects only (BI, passport, cards, phones, keys, bags…).
-- Public views never expose document numbers, full names, contacts, or clear ID photos.
+**Key existing behaviour (Phase 1–3 live):**
+- Categories: documents, objects, **crianca**, **pessoa**.
+- Public views never expose document numbers, full names, contacts, face photos of people, or `private_data_json`.
+- For crianca/pessoa public search returns only safe fields (e.g. first name + alcunha).
 - Points awarded only on partner `confirm_receipt` (10 pts).
 - Soft-delete + daily purge of items deleted > 30 days.
 - Partner tokens hashed (`sha256:`); plain tokens upgraded on first use.
 - Admin session: 8 h in KV.
+- 7-day hold on accepted claims; gated `Devolvido` until release.
+- Donation intent logging + external placeholder link.
 
-**Cloudflare resources already provisioned:**
-- D1: `achados-db` (id in wrangler.toml)
-- KV: `CATALOG` (id in wrangler.toml)
-- Secrets expected: `ADMIN_PASSWORD`, `CLOUDINARY_API_SECRET`
+**Cloudflare resources (live):**
+- D1: `achados-db` — id `0c068221-efc5-419f-bb5b-cdae3f058916` (in wrangler.toml)
+- KV: `CATALOG` — id `912151a07a2f4480a2587c4eb9b732c4` (in wrangler.toml)
+- Secrets **set** (2026-12-05): `ADMIN_PASSWORD`, `CLOUDINARY_API_SECRET`
+- Worker: `https://achados-api.dioboss15.workers.dev`
 
 **Demo partner tokens:**
 - `demo-token-talatona-2026`
@@ -274,20 +284,25 @@ achados/
 
 ## 6. Immediate next action for the next AI
 
-Phase 3 code is already in the repo. Next operational steps:
+**Phase 3 is closed (2026-12-05).** Do not re-run schema/deploy/verification unless the owner reports a regression.
 
-1. Run additive schema on remote D1:
-   ```bash
-   cd worker
-   npx wrangler d1 execute achados-db --remote --file=./schema.sql
-   ```
-   (Ignore “duplicate column” errors on `private_data_json` / `hold_until` if already applied.)
-2. Deploy Worker: `npx wrangler deploy`
-3. Confirm `API_BASE` in `js/public.js`, `js/partner.js`, `js/admin.js`.
-4. Redeploy static assets to Cloudflare Pages (or host).
-5. Walk verification checklist in section 4.7 of this handoff (register child, claim with checkbox, hold, release, donation intent, admin priority).
-6. Replace placeholder donation URL (`DONATION_EXTERNAL_URL` in Worker + link in public.js) with real ONG account when available.
-7. Confirm final Portuguese wording of ownership warning if the owner wants changes.
+### Done (ops log)
+- Remote D1: `private_data_json`, `hold_until`, `donations_intent` + indexes present
+- Secrets set: `ADMIN_PASSWORD`, `CLOUDINARY_API_SECRET`
+- Worker deployed; static site redeployed
+- Verification checklist (section 4.7) walked by owner
+
+### Open product items (Phase 4 candidates — need owner decision)
+1. **Donation details** – Replace placeholder `DONATION_EXTERNAL_URL` (`https://achados.ao/doar` in Worker) and any public CTA with real ONG URL / IBAN when available.
+2. **Ownership warning text** – Current Portuguese in `js/public.js`:
+   > “Confirmo que sou o responsável / dono legítimo. Sei que declarar falsamente é crime e a polícia será acionada.”
+   Change only if the owner wants different legal wording.
+3. **Partner / points cadastro** – Beyond demo seeds; real partner onboarding if needed for Jan–Feb testing.
+4. **Sensitive-data hardening** – Vision item: stronger storage/handling of private fields (later).
+5. **Map** – Explicitly deferred; do not build unless the owner reverses that decision.
+6. **Testing / presentation window** – Jan–Feb target; prep demo data and production tokens as needed.
+
+Before coding any of the above: clarify scope with the owner, then plan minimal diffs and wait for approval.
 
 ---
 
@@ -318,9 +333,9 @@ head -100 worker/src/index.js
 ls js/ *.html
 ```
 
-When the human says “approve” or “implement”, begin with the schema changes and proceed in the order listed in section 6.
+Phase 3 is live. For any new work: read section 6 (open product items), clarify with the owner, plan minimal diffs, wait for approval, then implement. Section 4 remains the historical plan for Phase 3 (already executed).
 
 ---
 
 **End of handoff.**  
-Any new AI reading this should treat the plan in section 4 as the single source of truth for the next increment, subject only to explicit human corrections.
+Any new AI reading this should treat **section 6** as the current source of truth for what is open, subject only to explicit human corrections.

@@ -2,7 +2,8 @@
 
 Plataforma angolana de perdidos e achados (documentos e bens).
 
-**Phase 1–3** – Site estático + Cloudflare Worker + D1 + KV. Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados.
+**Phase 1–3 (live as of 2026-12-05)** – Site estático + Cloudflare Worker + D1 + KV. Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados.  
+API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log and Phase 4 candidates.
 
 ## O que está implementado
 
