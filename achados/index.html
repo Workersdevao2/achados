@@ -118,7 +118,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (window.AchadosPublic) AchadosPublic.renderHomeCategories();
 
-      // Hero crossfade: 4s hold, fade between A and B (homepage only)
+      // Hero crossfade: 6s hold, fade between A and B (homepage only)
       const imgA = document.getElementById('heroImgA');
       const imgB = document.getElementById('heroImgB');
       if (imgA && imgB && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -127,7 +127,7 @@
           showA = !showA;
           imgA.classList.toggle('is-active', showA);
           imgB.classList.toggle('is-active', !showA);
-        }, 4000);
+        }, 6000);
       }
     });
   </script>
