@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Registar posto parceiro – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <nav class="main-nav" style="display:flex;">
+        <a href="partner.html">← Área Parceiro</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Registar o meu posto</h1>
+    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+      Qualquer local público (loja, Multicaixa, igreja, esquadra, escola, etc.) pode candidatar-se.
+      Após aprovação pela equipa Achados AO receberá um token de acesso.
+    </p>
+
+    <div class="alert alert-info">
+      O pedido fica <strong>pendente</strong> até aprovação. Não terá acesso à área de parceiro enquanto o pedido não for aceite.
+    </div>
+
+    <div id="formContainer">
+      <form class="form-card" id="partnerRegisterForm" novalidate>
+        <div class="form-group">
+          <label for="name">Nome do posto / estabelecimento *</label>
+          <input type="text" id="name" name="name" class="form-control" required maxlength="120" placeholder="Ex.: Loja Multicaixa – Maianga" />
+        </div>
+
+        <div class="form-group">
+          <label for="type">Tipo *</label>
+          <select id="type" name="type" class="form-control" required>
+            <option value="">Seleccione...</option>
+            <option value="loja">Loja / comércio</option>
+            <option value="multicaixa">Multicaixa / agente autorizado</option>
+            <option value="igreja">Igreja / comunidade religiosa</option>
+            <option value="esquadra">Esquadra / polícia</option>
+            <option value="bombeiros">Bombeiros</option>
+            <option value="hospital">Hospital / clínica</option>
+            <option value="uni">Universidade / escola</option>
+            <option value="centro">Centro comunitário</option>
+            <option value="admin">Administração / autarquia</option>
+            <option value="other">Outro</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="address">Morada / referência *</label>
+          <input type="text" id="address" name="address" class="form-control" required maxlength="200" placeholder="Rua, bairro, ponto de referência" />
+        </div>
+
+        <div class="form-group">
+          <label for="municipio">Município *</label>
+          <input type="text" id="municipio" name="municipio" class="form-control" required maxlength="80" placeholder="Ex.: Luanda, Viana, Belas" />
+        </div>
+
+        <div class="form-group">
+          <label for="provincia">Província</label>
+          <input type="text" id="provincia" name="provincia" class="form-control" maxlength="80" value="Luanda" />
+        </div>
+
+        <div class="form-group">
+          <label for="contact_name">Nome do responsável *</label>
+          <input type="text" id="contact_name" name="contact_name" class="form-control" required maxlength="120" />
+        </div>
+
+        <div class="form-group">
+          <label for="contact_phone">Telefone / WhatsApp *</label>
+          <input type="tel" id="contact_phone" name="contact_phone" class="form-control" required maxlength="30" placeholder="+244 ..." />
+        </div>
+
+        <div class="form-group">
+          <label for="application_note">Nota (opcional)</label>
+          <textarea id="application_note" name="application_note" class="form-control" rows="3" maxlength="500" placeholder="Horário, capacidade de armazenamento, etc."></textarea>
+        </div>
+
+        <!-- Honeypot: leave empty -->
+        <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+          <label for="website">Website</label>
+          <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+        </div>
+
+        <div id="formMessage"></div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Enviar pedido</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · Pedidos sujeitos a aprovação</p>
+  </footer>
+
+  <script>
+    (function () {
+      const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.workers.dev';
+      const form = document.getElementById('partnerRegisterForm');
+      const msg = document.getElementById('formMessage');
+      const btn = document.getElementById('submitBtn');
+      const container = document.getElementById('formContainer');
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        msg.innerHTML = '';
+        btn.disabled = true;
+        btn.textContent = 'A enviar...';
+
+        const payload = {
+          name: form.name.value.trim(),
+          type: form.type.value,
+          address: form.address.value.trim(),
+          municipio: form.municipio.value.trim(),
+          provincia: form.provincia.value.trim() || 'Luanda',
+          contact_name: form.contact_name.value.trim(),
+          contact_phone: form.contact_phone.value.trim(),
+          application_note: form.application_note.value.trim(),
+          website: form.website.value
+        };
+
+        if (!payload.name || !payload.type || !payload.address || !payload.municipio || !payload.contact_name || !payload.contact_phone) {
+          msg.innerHTML = '<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>';
+          btn.disabled = false;
+          btn.textContent = 'Enviar pedido';
+          return;
+        }
+
+        try {
+          const res = await fetch(API_BASE + '/partner/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || data.ok === false) {
+            throw new Error(data.error || 'Não foi possível enviar o pedido.');
+          }
+          container.innerHTML =
+            '<div class="form-card" style="text-align:center;">' +
+            '<div class="alert alert-success" style="margin-bottom:1rem;">Pedido recebido.</div>' +
+            '<p style="margin-bottom:1rem;">A equipa Achados AO irá analisar e contactá-lo no telefone indicado se o posto for aprovado.</p>' +
+            '<a href="partner.html" class="btn btn-secondary">Voltar à área parceiro</a>' +
+            '</div>';
+        } catch (err) {
+          msg.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message || 'Erro de rede.') + '</div>';
+          btn.disabled = false;
+          btn.textContent = 'Enviar pedido';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -45,6 +45,14 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 - `demo-token-maianga-2026`
 - `demo-token-viana-2026`
 
+## Registo de novos parceiros
+
+1. Público: `parceiro-registo.html` → `POST /partner/register` (status `pending`, sem token).
+2. Admin (separador Parceiros): **Aprovar** gera token (mostrar uma vez) ou **Rejeitar** → `suspended`.
+3. Parceiro activo: botão **Rodar o meu token** na área parceiro.
+4. Anti-spam: honeypot + limite 3 pedidos / IP / 24 h (KV).
+5. Migração D1: colunas `contact_name`, `application_note`, `admin_note`, `applied_at` em `worker/schema.sql`.
+
 ## Admin
 
 - URL: `/admin.html` (ou `/admin` se o host fizer rewrite)
@@ -60,6 +68,7 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 | GET | `/items/public` | Listagem / pesquisa pública de itens |
 | POST | `/claim` | Pedido de devolução (claim) |
 | POST | `/partner/data` | Dados e acções da área de parceiro |
+| POST | `/partner/register` | Candidatura pública a posto parceiro |
 | POST | `/admin/data` | Dados e acções do painel admin |
 | POST | `/cloudinary/sign` | Assinatura de upload (Cloudinary) |
 | POST | `/donation-intent` | Regista intenção de apoio + devolve link externo |

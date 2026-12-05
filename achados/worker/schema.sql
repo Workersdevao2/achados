@@ -5,13 +5,17 @@
 CREATE TABLE IF NOT EXISTS partners (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  type TEXT,                    -- esquadra | bombeiros | admin | hospital | uni | centro | other
+  type TEXT,                    -- esquadra | bombeiros | admin | hospital | uni | centro | loja | multicaixa | igreja | other
   address TEXT,
   municipio TEXT,
   provincia TEXT DEFAULT 'Luanda',
   lat REAL,
   lng REAL,
   contact_phone TEXT,
+  contact_name TEXT,            -- applicant name (partner self-registration)
+  application_note TEXT,        -- optional note from applicant
+  admin_note TEXT,              -- reject reason / internal note
+  applied_at TEXT,              -- when application was submitted
   status TEXT DEFAULT 'active', -- active | pending | suspended
   api_token_hash TEXT,          -- sha256:<hex> preferred; legacy plain upgraded on first login
   hours_json TEXT,
@@ -114,3 +118,13 @@ CREATE TABLE IF NOT EXISTS donations_intent (
 CREATE INDEX IF NOT EXISTS idx_items_hold_until ON items(hold_until);
 CREATE INDEX IF NOT EXISTS idx_donations_created ON donations_intent(created_at);
 CREATE INDEX IF NOT EXISTS idx_donations_item ON donations_intent(item_id);
+
+-- ============================================================
+-- Partner self-registration (additive)
+-- Run once on existing D1. Ignore "duplicate column" errors.
+-- ============================================================
+ALTER TABLE partners ADD COLUMN contact_name TEXT;
+ALTER TABLE partners ADD COLUMN application_note TEXT;
+ALTER TABLE partners ADD COLUMN admin_note TEXT;
+ALTER TABLE partners ADD COLUMN applied_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_partners_status ON partners(status);

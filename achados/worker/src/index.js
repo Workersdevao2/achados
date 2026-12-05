@@ -1,8 +1,9 @@
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
- * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /admin/data,
- *         /cloudinary/sign, /donation-intent
+ * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /partner/register,
+ *         /admin/data, /cloudinary/sign, /donation-intent
  * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
+ * Partner self-registration: public apply → pending → admin approve/reject + token once
  *
  * Secrets (set via wrangler secret put):
  *   - ADMIN_PASSWORD (required for admin)
@@ -37,6 +38,14 @@ const HOLD_DAYS = 7;
 /** Placeholder external donation link – replace with real ONG account when available */
 const DONATION_EXTERNAL_URL = 'https://achados.ao/doar';
 const DONATION_IBAN_HINT = 'Contacte a equipa Achados AO para dados bancários da ONG.';
+
+const PARTNER_TYPES = [
+  'esquadra', 'bombeiros', 'admin', 'hospital', 'uni', 'centro',
+  'loja', 'multicaixa', 'igreja', 'other'
+];
+/** Max partner registration attempts per IP per 24h (KV) */
+const PARTNER_REG_MAX_PER_DAY = 3;
+const PARTNER_REG_RATE_TTL = 86400;
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -427,6 +436,88 @@ async function handleClaim(request, env) {
   });
 }
 
+// ---------- Partner self-registration (public) ----------
+function clientIp(request) {
+  const cf = request.headers.get('CF-Connecting-IP');
+  if (cf) return cf.trim();
+  const xff = request.headers.get('X-Forwarded-For');
+  if (xff) return xff.split(',')[0].trim();
+  return 'unknown';
+}
+
+function clip(str, max) {
+  return String(str || '').trim().slice(0, max);
+}
+
+async function handlePartnerRegister(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  // Honeypot: bots fill hidden fields; real users leave empty
+  if (body.website || body.company_url) {
+    return json({ ok: true }); // silent success
+  }
+
+  const name = clip(body.name, 120);
+  const type = clip(body.type, 40);
+  const address = clip(body.address, 200);
+  const municipio = clip(body.municipio, 80);
+  const provincia = clip(body.provincia, 80) || 'Luanda';
+  const contact_name = clip(body.contact_name, 120);
+  const contact_phone = clip(body.contact_phone, 30);
+  const application_note = clip(body.application_note, 500);
+
+  if (!name || !type || !address || !municipio || !contact_name || !contact_phone) {
+    return error('Preencha todos os campos obrigatórios.');
+  }
+  if (!PARTNER_TYPES.includes(type)) {
+    return error('Tipo de posto inválido.');
+  }
+
+  // Rate limit by IP via KV
+  const ip = clientIp(request);
+  if (env.CATALOG && ip !== 'unknown') {
+    const key = `rate:partner_reg:${ip}`;
+    try {
+      const raw = await env.CATALOG.get(key);
+      const count = raw ? parseInt(raw, 10) || 0 : 0;
+      if (count >= PARTNER_REG_MAX_PER_DAY) {
+        return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
+      }
+      await env.CATALOG.put(key, String(count + 1), { expirationTtl: PARTNER_REG_RATE_TTL });
+    } catch (e) {
+      console.error('partner reg rate limit failed', e);
+    }
+  }
+
+  const id = generateId();
+  try {
+    await env.DB.prepare(`
+      INSERT INTO partners (
+        id, name, type, address, municipio, provincia,
+        contact_phone, contact_name, application_note,
+        status, api_token_hash, applied_at, created_at, updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?,
+        'pending', NULL, datetime('now'), datetime('now'), datetime('now')
+      )
+    `).bind(
+      id, name, type, address, municipio, provincia,
+      contact_phone, contact_name, application_note || null
+    ).run();
+  } catch (e) {
+    console.error('partner register insert failed', e);
+    return error('Não foi possível registar. Tente novamente.', 500);
+  }
+
+  return json({ ok: true, message: 'Pedido recebido. A equipa Achados AO irá analisar e contactá-lo.' });
+}
+
 // ---------- Partner endpoints ----------
 async function handlePartner(request, env) {
   let body;
@@ -709,6 +800,16 @@ async function handlePartner(request, env) {
     return json({ ok: true, status: 'Devolvido', show_donation_cta: true });
   }
 
+  // Partner self-service: rotate own token (active only; already enforced by login)
+  if (action === 'rotate_token') {
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(
+      `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(hashed, partner.id).run();
+    return json({ ok: true, token: plain, partner_id: partner.id });
+  }
+
   return error('Acção desconhecida');
 }
 
@@ -762,9 +863,12 @@ async function handleAdmin(request, env) {
   if (action === 'list_partners') {
     const { results } = await env.DB.prepare(`
       SELECT id, name, type, address, municipio, provincia, status,
-             api_token_hash, created_at
+             contact_phone, contact_name, application_note, admin_note,
+             applied_at, api_token_hash, created_at
       FROM partners
-      ORDER BY name
+      ORDER BY
+        CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+        COALESCE(applied_at, created_at) DESC
     `).all();
     const partners = (results || []).map((p) => ({
       id: p.id,
@@ -774,6 +878,11 @@ async function handleAdmin(request, env) {
       municipio: p.municipio,
       provincia: p.provincia,
       status: p.status,
+      contact_phone: p.contact_phone || null,
+      contact_name: p.contact_name || null,
+      application_note: p.application_note || null,
+      admin_note: p.admin_note || null,
+      applied_at: p.applied_at || null,
       created_at: p.created_at,
       token_hashed: isHashedToken(p.api_token_hash),
       token_hint: p.api_token_hash
@@ -799,6 +908,51 @@ async function handleAdmin(request, env) {
     ).bind(hashed, partnerId).run();
 
     return json({ ok: true, token: plain, partner_id: partnerId });
+  }
+
+  if (action === 'approve_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+
+    const row = await env.DB.prepare(
+      `SELECT id, status FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    if (row.status !== 'pending') {
+      return error('Só é possível aprovar pedidos em estado pending.', 409);
+    }
+
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(`
+      UPDATE partners
+      SET status = 'active', api_token_hash = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(hashed, partnerId).run();
+
+    return json({ ok: true, token: plain, partner_id: partnerId, status: 'active' });
+  }
+
+  if (action === 'reject_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+    const note = clip(data?.admin_note, 500);
+
+    const row = await env.DB.prepare(
+      `SELECT id, status FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    if (row.status !== 'pending') {
+      return error('Só é possível rejeitar pedidos em estado pending.', 409);
+    }
+
+    await env.DB.prepare(`
+      UPDATE partners
+      SET status = 'suspended', admin_note = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(note || null, partnerId).run();
+
+    return json({ ok: true, partner_id: partnerId, status: 'suspended' });
   }
 
   if (action === 'list_items') {
@@ -1184,6 +1338,10 @@ export default {
 
       if (path === '/partner/data' && request.method === 'POST') {
         return await handlePartner(request, env);
+      }
+
+      if (path === '/partner/register' && request.method === 'POST') {
+        return await handlePartnerRegister(request, env);
       }
 
       if (path === '/admin/data' && request.method === 'POST') {

@@ -307,30 +307,111 @@ const AdminApp = {
         return;
       }
 
-      list.innerHTML = partners.map((p) => `
+      list.innerHTML = partners.map((p) => {
+        const statusBadge =
+          p.status === 'active' ? 'badge-recebido' :
+          p.status === 'pending' ? 'badge-validacao' : 'badge-encerrado';
+        const contactLine = [p.contact_name, p.contact_phone].filter(Boolean).join(' · ');
+        const isPending = p.status === 'pending';
+        return `
         <div class="partner-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
             <div>
               <strong>${escapeHtml(p.name)}</strong>
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
-                ${escapeHtml(p.type || '')} · ${escapeHtml(p.municipio || '')}, ${escapeHtml(p.provincia || '')}
+                ${escapeHtml(p.type || '')} · ${escapeHtml(p.address || '')} · ${escapeHtml(p.municipio || '')}, ${escapeHtml(p.provincia || '')}
               </div>
+              ${contactLine ? `<div style="font-size:0.85rem;margin-top:0.2rem;">Contacto: ${escapeHtml(contactLine)}</div>` : ''}
+              ${p.application_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Nota: ${escapeHtml(p.application_note)}</div>` : ''}
+              ${p.admin_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Admin: ${escapeHtml(p.admin_note)}</div>` : ''}
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                 Token: <code>${escapeHtml(p.token_hint || '—')}</code>
-                · ${p.token_hashed ? 'hash' : 'legado'}
+                · ${p.token_hashed ? 'hash' : (p.api_token_hash ? 'legado' : 'sem token')}
+                ${p.applied_at ? ' · pedido ' + escapeHtml(p.applied_at) : ''}
               </div>
             </div>
-            <span class="badge ${p.status === 'active' ? 'badge-recebido' : 'badge-encerrado'}">${escapeHtml(p.status)}</span>
+            <span class="badge ${statusBadge}">${escapeHtml(p.status)}</span>
           </div>
-          <div class="actions" style="margin-top:0.6rem;">
-            <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
-              Rodar token
-            </button>
+          <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            ${isPending ? `
+              <button class="btn btn-success" type="button" onclick="AdminApp.approvePartner('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+                Aprovar
+              </button>
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.rejectPartner('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+                Rejeitar
+              </button>
+            ` : `
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+                Rodar token
+              </button>
+            `}
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async approvePartner(partnerId, partnerName) {
+    const confirmed = await this.showModal({
+      title: 'Aprovar parceiro',
+      body: `Aprovar “${partnerName || partnerId}”? Será gerado um token de acesso (mostre-o uma vez).`,
+      confirmLabel: 'Aprovar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    try {
+      const data = await this.api({
+        action: 'approve_partner',
+        session: this.session,
+        data: { partner_id: partnerId }
+      });
+      const token = data.token || '';
+      await this.showModal({
+        title: 'Aprovado — copie o token agora',
+        body: token
+          ? `Envie este token ao responsável (ex.: WhatsApp). Não será mostrado outra vez:\n\n${token}`
+          : 'Parceiro aprovado, mas o token não veio na resposta.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+      this.loadPartners();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível aprovar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
+  },
+
+  async rejectPartner(partnerId, partnerName) {
+    const note = window.prompt(`Motivo da rejeição (opcional) para “${partnerName || partnerId}”:`, '') || '';
+    const confirmed = await this.showModal({
+      title: 'Rejeitar pedido',
+      body: `Rejeitar “${partnerName || partnerId}”? O estado passará a suspended.`,
+      confirmLabel: 'Rejeitar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    try {
+      await this.api({
+        action: 'reject_partner',
+        session: this.session,
+        data: { partner_id: partnerId, admin_note: note }
+      });
+      this.loadPartners();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível rejeitar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 

@@ -27,6 +27,7 @@ const PartnerApp = {
     });
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
+    document.getElementById('rotateTokenBtn')?.addEventListener('click', () => this.rotateToken());
 
     document.querySelectorAll('#partnerTabs .admin-tab').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
@@ -114,6 +115,48 @@ const PartnerApp = {
     this.partner = null;
     this.showLogin();
     document.getElementById('token').value = '';
+  },
+
+  async rotateToken() {
+    const confirmed = await this.showModal({
+      title: 'Rodar o meu token',
+      body: 'Será gerado um novo token. O actual deixa de funcionar. Guarde o novo token de imediato.',
+      confirmLabel: 'Gerar novo token',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/partner/data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: this.token, action: 'rotate_token' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Não foi possível rodar o token.');
+      }
+      const plain = data.token || '';
+      if (plain) {
+        this.token = plain;
+        sessionStorage.setItem('achados_partner_token', plain);
+      }
+      await this.showModal({
+        title: 'Novo token (copie agora)',
+        body: plain
+          ? `Guarde este token. Não será mostrado outra vez:\n\n${plain}`
+          : 'Token gerado, mas a resposta veio vazia.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível rodar o token.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
   },
 
   async loadItems() {

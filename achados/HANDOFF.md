@@ -297,7 +297,7 @@ achados/
 2. **Ownership warning text** – Current Portuguese in `js/public.js`:
    > “Confirmo que sou o responsável / dono legítimo. Sei que declarar falsamente é crime e a polícia será acionada.”
    Change only if the owner wants different legal wording.
-3. **Partner / points cadastro** – Beyond demo seeds; real partner onboarding if needed for Jan–Feb testing.
+3. **Partner / points cadastro** – **Code done (2026-12-05):** `parceiro-registo.html` → `POST /partner/register` (pending) → admin approve/reject + one-time token; partner self `rotate_token`. **Ops still needed:** run D1 ALTER for partner columns on remote, redeploy Worker + static.
 4. **Sensitive-data hardening** – Vision item: stronger storage/handling of private fields (later).
 5. **Map** – Explicitly deferred; do not build unless the owner reverses that decision.
 6. **Testing / presentation window** – Jan–Feb target; prep demo data and production tokens as needed.
