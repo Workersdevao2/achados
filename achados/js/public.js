@@ -304,7 +304,9 @@ const AchadosPublic = {
                 </div>
               ` : `
                 <p style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.5rem;">
-                  Disponível para reclamação após confirmação de recepção no posto.
+                  ${it.has_validation_questions
+                    ? 'Este item tem perguntas de validação. Ficarão disponíveis assim que o posto confirmar a recepção.'
+                    : 'Disponível para reclamação após confirmação de recepção no posto.'}
                 </p>
               `}
             </div>

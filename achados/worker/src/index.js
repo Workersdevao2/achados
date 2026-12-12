@@ -328,6 +328,8 @@ async function handlePublicItems(url, env) {
       } catch (_) {}
     }
 
+    const has_validation_questions = questions.length > 0;
+
     const base = {
       id: row.id,
       public_code: row.public_code,
@@ -339,6 +341,7 @@ async function handlePublicItems(url, env) {
       status: row.status,
       partner_name: row.partner_name,
       claimable,
+      has_validation_questions,
       is_priority: row.category === 'crianca',
       hold_until: row.hold_until || null
     };
