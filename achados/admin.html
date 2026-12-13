@@ -42,81 +42,104 @@
       </div>
     </div>
 
-    <!-- Dashboard -->
-    <div id="dashboardView" style="display:none;">
-      <div class="partner-header">
-        <div>
-          <h1 style="font-size:1.3rem;font-weight:800;">Painel Admin</h1>
-          <p style="color:var(--color-gray-500);font-size:0.9rem;">Parceiros e itens · sessão 8h</p>
+    <!-- Dashboard: left sidebar + main content -->
+    <div id="dashboardView" class="admin-shell" style="display:none;">
+      <aside class="admin-sidebar" id="adminSidebar">
+        <div class="admin-sidebar-head">
+          <strong class="admin-sidebar-title">Painel Admin</strong>
+          <span class="admin-sidebar-sub">sessão 8h</span>
         </div>
-        <button class="btn btn-secondary" id="logoutBtn">Sair</button>
-      </div>
+        <nav class="admin-nav" id="adminTabs">
+          <button type="button" class="admin-nav-item active" data-tab="items" title="Itens">
+            <span class="admin-nav-icon" aria-hidden="true">📦</span>
+            <span class="admin-nav-label">Itens</span>
+            <span class="nav-badge" data-badge="items" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="claims" title="Reclamações">
+            <span class="admin-nav-icon" aria-hidden="true">📋</span>
+            <span class="admin-nav-label">Reclamações</span>
+            <span class="nav-badge" data-badge="claims" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="partners" title="Parceiros">
+            <span class="admin-nav-icon" aria-hidden="true">🤝</span>
+            <span class="admin-nav-label">Parceiros</span>
+            <span class="nav-badge" data-badge="partners" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="points" title="Pontos">
+            <span class="admin-nav-icon" aria-hidden="true">⭐</span>
+            <span class="admin-nav-label">Pontos</span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="donations" title="Doações">
+            <span class="admin-nav-icon" aria-hidden="true">💚</span>
+            <span class="admin-nav-label">Doações</span>
+            <span class="nav-badge" data-badge="donations" hidden></span>
+          </button>
+        </nav>
+        <div class="admin-sidebar-foot">
+          <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
+        </div>
+      </aside>
 
-      <div class="admin-tabs" id="adminTabs">
-        <button type="button" class="admin-tab active" data-tab="items">Itens</button>
-        <button type="button" class="admin-tab" data-tab="claims">Reclamações</button>
-        <button type="button" class="admin-tab" data-tab="partners">Parceiros</button>
-        <button type="button" class="admin-tab" data-tab="points">Pontos</button>
-      </div>
+      <div class="admin-main">
+        <div id="tabItems">
+          <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;margin-bottom:1rem;">
+            <div class="form-group" style="max-width:280px;margin-bottom:0;">
+              <label for="statusFilter">Filtrar por estado</label>
+              <select id="statusFilter" class="form-control">
+                <option value="">Todos</option>
+                <option>Entrega pendente</option>
+                <option>Recebido no posto</option>
+                <option>Em validação</option>
+                <option>Devolvido</option>
+                <option>Encerrado</option>
+              </select>
+            </div>
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.9rem;cursor:pointer;padding-bottom:0.35rem;">
+              <input type="checkbox" id="includeDeleted" />
+              Incluir eliminados
+            </label>
+          </div>
+          <div id="itemsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
 
-      <div id="tabItems">
-        <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;margin-bottom:1rem;">
-          <div class="form-group" style="max-width:280px;margin-bottom:0;">
-            <label for="statusFilter">Filtrar por estado</label>
-            <select id="statusFilter" class="form-control">
-              <option value="">Todos</option>
-              <option>Entrega pendente</option>
-              <option>Recebido no posto</option>
-              <option>Em validação</option>
-              <option>Devolvido</option>
-              <option>Encerrado</option>
+        <div id="tabClaims" style="display:none;">
+          <div class="form-group" style="max-width:280px;margin-bottom:1rem;">
+            <label for="claimStatusFilter">Filtrar reclamações</label>
+            <select id="claimStatusFilter" class="form-control">
+              <option value="">Todas</option>
+              <option value="pendente">pendente</option>
+              <option value="em_analise">em_analise</option>
+              <option value="aceite">aceite</option>
+              <option value="rejeitado">rejeitado</option>
             </select>
           </div>
-          <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.9rem;cursor:pointer;padding-bottom:0.35rem;">
-            <input type="checkbox" id="includeDeleted" />
-            Incluir eliminados
-          </label>
+          <div id="claimsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
         </div>
-        <div id="itemsList">
-          <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
-        </div>
-      </div>
 
-      <div id="tabClaims" style="display:none;">
-        <div class="form-group" style="max-width:280px;margin-bottom:1rem;">
-          <label for="claimStatusFilter">Filtrar reclamações</label>
-          <select id="claimStatusFilter" class="form-control">
-            <option value="">Todas</option>
-            <option value="pendente">pendente</option>
-            <option value="em_analise">em_analise</option>
-            <option value="aceite">aceite</option>
-            <option value="rejeitado">rejeitado</option>
-          </select>
+        <div id="tabPartners" style="display:none;">
+          <div id="partnersList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
         </div>
-        <div id="claimsList">
-          <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
-        </div>
-      </div>
 
-      <div id="tabPartners" style="display:none;">
-        <div id="partnersList">
-          <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+        <div id="tabPoints" style="display:none;">
+          <p id="pointsSummary" style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;"></p>
+          <div id="pointsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
         </div>
-      </div>
 
-      <div id="tabPoints" style="display:none;">
-        <p id="pointsSummary" style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;"></p>
-        <div id="pointsList">
-          <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
-        </div>
-      </div>
-
-      <div id="tabDonations" style="display:none;">
-        <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;">
-          Intenções de apoio ao projecto (sem dados de pagamento). Link externo para doação real.
-        </p>
-        <div id="donationsList">
-          <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+        <div id="tabDonations" style="display:none;">
+          <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;">
+            Intenções de apoio ao projecto (sem dados de pagamento). Link externo para doação real.
+          </p>
+          <div id="donationsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
         </div>
       </div>
     </div>

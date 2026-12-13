@@ -1187,6 +1187,30 @@ async function handleAdmin(request, env) {
     });
   }
 
+  if (action === 'counts') {
+    const [claimsRow, partnersRow, itemsRow, donationsRow] = await Promise.all([
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM claims WHERE status IN ('pendente', 'em_analise')`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM partners WHERE status = 'pending'`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM items WHERE status = 'Entrega pendente' AND deleted_at IS NULL`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM donations_intent`
+      ).first()
+    ]);
+    return json({
+      ok: true,
+      claims: claimsRow?.n ?? 0,
+      partners: partnersRow?.n ?? 0,
+      items: itemsRow?.n ?? 0,
+      donations: donationsRow?.n ?? 0
+    });
+  }
+
   if (action === 'logout') {
     if (env.CATALOG && session) {
       await env.CATALOG.delete(`admin_sess:${session}`);

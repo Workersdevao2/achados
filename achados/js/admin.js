@@ -30,6 +30,7 @@ const AdminApp = {
     if (this.session) {
       this.showDashboard();
       this.loadItems();
+      this.loadCounts();
     } else {
       this.showLogin();
     }
@@ -43,7 +44,7 @@ const AdminApp = {
     document.getElementById('includeDeleted')?.addEventListener('change', () => this.loadItems());
     document.getElementById('claimStatusFilter')?.addEventListener('change', () => this.loadClaims());
 
-    document.querySelectorAll('.admin-tab').forEach((btn) => {
+    document.querySelectorAll('.admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
 
@@ -60,15 +61,17 @@ const AdminApp = {
   showLogin() {
     document.getElementById('loginView').style.display = 'block';
     document.getElementById('dashboardView').style.display = 'none';
+    document.body.classList.remove('admin-open');
   },
 
   showDashboard() {
     document.getElementById('loginView').style.display = 'none';
-    document.getElementById('dashboardView').style.display = 'block';
+    document.getElementById('dashboardView').style.display = 'flex';
+    document.body.classList.add('admin-open');
   },
 
   switchTab(tab) {
-    document.querySelectorAll('.admin-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.admin-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.getElementById('tabItems').style.display = tab === 'items' ? 'block' : 'none';
     document.getElementById('tabClaims').style.display = tab === 'claims' ? 'block' : 'none';
     document.getElementById('tabPartners').style.display = tab === 'partners' ? 'block' : 'none';
@@ -81,6 +84,33 @@ const AdminApp = {
     if (tab === 'claims') this.loadClaims();
     if (tab === 'points') this.loadPoints();
     if (tab === 'donations') this.loadDonations();
+  },
+
+  async loadCounts() {
+    if (!this.session) return;
+    try {
+      const data = await this.api({ action: 'counts', session: this.session });
+      const map = {
+        items: data.items ?? 0,
+        claims: data.claims ?? 0,
+        partners: data.partners ?? 0,
+        donations: data.donations ?? 0
+      };
+      Object.keys(map).forEach((key) => {
+        const el = document.querySelector(`.nav-badge[data-badge="${key}"]`);
+        if (!el) return;
+        const n = Number(map[key]) || 0;
+        if (n > 0) {
+          el.textContent = n > 99 ? '99+' : String(n);
+          el.hidden = false;
+        } else {
+          el.textContent = '';
+          el.hidden = true;
+        }
+      });
+    } catch (_) {
+      /* non-fatal: badges stay as-is */
+    }
   },
 
   async api(payload) {
@@ -123,6 +153,7 @@ const AdminApp = {
       input.value = '';
       this.showDashboard();
       this.loadItems();
+      this.loadCounts();
     } catch (err) {
       msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
     } finally {
@@ -285,6 +316,7 @@ const AdminApp = {
         data: { item_id: itemId }
       });
       this.loadItems();
+      this.loadCounts();
     } catch (err) {
       await this.showModal({
         title: 'Erro',
@@ -378,6 +410,7 @@ const AdminApp = {
         showCancel: false
       });
       this.loadPartners();
+      this.loadCounts();
     } catch (err) {
       await this.showModal({
         title: 'Erro',
@@ -405,6 +438,7 @@ const AdminApp = {
         data: { partner_id: partnerId, admin_note: note }
       });
       this.loadPartners();
+      this.loadCounts();
     } catch (err) {
       await this.showModal({
         title: 'Erro',
@@ -511,6 +545,7 @@ const AdminApp = {
         data: { item_id: itemId, status: newStatus }
       });
       this.loadItems();
+      this.loadCounts();
     } catch (err) {
       await this.showModal({
         title: 'Erro',
@@ -595,6 +630,7 @@ const AdminApp = {
         data: { claim_id: claimId, status }
       });
       this.loadClaims();
+      this.loadCounts();
     } catch (err) {
       await this.showModal({
         title: 'Erro',
