@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Apoiar o Achados AO – Doação</title>
+  <meta name="description" content="Apoie o projecto Achados AO com uma contribuição voluntária via Multicaixa Express ou PayPay." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <button class="nav-toggle" aria-label="Menu" id="navToggle">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <nav class="main-nav" id="mainNav">
+        <a href="index.html">Início</a>
+        <a href="pesquisar.html">Pesquisar</a>
+        <a href="encontrei.html">Encontrei</a>
+        <a href="pontos.html">Pontos de entrega</a>
+        <a href="apoiar.html" class="is-active">Apoiar</a>
+        <a href="partner.html" class="btn btn-secondary" style="padding:0.45rem 1rem;font-size:0.85rem;">Área Parceiro</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Apoiar o Achados AO</h1>
+    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+      O Achados é um projecto sem fins lucrativos (ONG em formação). A sua contribuição voluntária ajuda a manter a plataforma e a recuperar documentos, objectos e pessoas.
+    </p>
+
+    <!-- Payment options -->
+    <div class="card-grid" style="margin-bottom:1.5rem;">
+      <div class="card form-card">
+        <h2 style="font-size:1.05rem;margin-bottom:0.75rem;">1. Multicaixa Express – Pagamento por referência</h2>
+        <p style="font-size:0.9rem;color:var(--color-gray-700);margin-bottom:0.75rem;">
+          Abra a app <strong>Express</strong> → <strong>Pagamentos</strong> → <strong>Pagamentos por Referência</strong>.
+        </p>
+        <div class="alert alert-info" style="margin-bottom:0.75rem;">
+          <strong>Entidade:</strong> <span style="font-size:1.25rem;letter-spacing:0.05em;">10116</span>
+          <br />
+          <span style="font-size:0.85rem;">(PayPay África)</span>
+        </div>
+        <ol style="font-size:0.9rem;padding-left:1.25rem;color:var(--color-gray-700);line-height:1.55;">
+          <li>Escolha o montante que deseja doar.</li>
+          <li>Introduza a entidade <strong>10116</strong>.</li>
+          <li>Confirme o pagamento na app.</li>
+        </ol>
+      </div>
+
+      <div class="card form-card">
+        <h2 style="font-size:1.05rem;margin-bottom:0.75rem;">2. PayPay</h2>
+        <p style="font-size:0.9rem;color:var(--color-gray-700);margin-bottom:0.75rem;">
+          Pode doar também através da app <strong>PayPay</strong> (transferência ou pagamento).
+        </p>
+        <div class="alert alert-info" style="margin-bottom:0.75rem;">
+          <strong>Contacto Achados:</strong><br />
+          <span style="font-size:1.15rem;">973 434 122</span>
+        </div>
+        <p style="font-size:0.85rem;color:var(--color-gray-500);">
+          Após o pagamento, registe a sua intenção abaixo para a equipa poder agradecer e acompanhar.
+        </p>
+      </div>
+    </div>
+
+    <!-- Mandatory intent form -->
+    <div class="form-card" id="apoiarFormCard">
+      <h2 style="font-size:1.1rem;margin-bottom:0.35rem;">Registar intenção de doação</h2>
+      <p class="hint" style="margin-bottom:1rem;font-size:0.9rem;color:var(--color-gray-500);">
+        Obrigatório. Não pedimos dados de cartão. Apenas registamos a sua intenção para acompanhamento.
+      </p>
+
+      <form id="apoiarForm" novalidate>
+        <div class="form-group">
+          <label for="apoiar_contact">Nome ou contacto <span style="color:var(--color-primary);">*</span></label>
+          <input type="text" id="apoiar_contact" class="form-control" maxlength="120" required
+                 placeholder="Nome, telefone ou e-mail" autocomplete="name" />
+        </div>
+
+        <div class="form-group">
+          <label for="apoiar_amount">Montante (Kz) <span style="color:var(--color-primary);">*</span></label>
+          <input type="number" id="apoiar_amount" class="form-control" min="100" step="100" required
+                 placeholder="Ex: 2000" inputmode="numeric" />
+          <p class="hint">Mínimo sugerido 100 Kz. Qualquer valor ajuda.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="apoiar_method">Método que vai usar <span style="color:var(--color-primary);">*</span></label>
+          <select id="apoiar_method" class="form-control" required>
+            <option value="">Seleccione…</option>
+            <option value="express">Multicaixa Express (entidade 10116)</option>
+            <option value="paypay">PayPay</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="apoiar_note">Nota (opcional)</label>
+          <input type="text" id="apoiar_note" class="form-control" maxlength="120"
+                 placeholder="Ex: após recuperação do meu BI" />
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="apoiarSubmitBtn">
+            Registar intenção de apoio
+          </button>
+        </div>
+      </form>
+
+      <div id="apoiarMessage" style="margin-top:1rem;" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="apoiarSuccess" class="form-card" style="display:none;text-align:center;">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">✅</div>
+      <h2 style="font-size:1.15rem;margin-bottom:0.5rem;">Obrigado!</h2>
+      <p style="color:var(--color-gray-600);font-size:0.95rem;margin-bottom:1rem;">
+        A sua intenção foi registada. Agora conclua o pagamento na app Express (entidade <strong>10116</strong>) ou no PayPay.
+      </p>
+      <p style="font-size:0.9rem;color:var(--color-gray-500);">
+        Contacto Achados: <strong>973 434 122</strong>
+      </p>
+      <a href="index.html" class="btn btn-secondary" style="margin-top:1rem;">Voltar ao início</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · Luanda, Angola</p>
+    <p style="margin-top:0.35rem;"><a href="partner.html">Área de Parceiros</a></p>
+  </footer>
+
+  <script src="js/public.js"></script>
+  <script>
+    document.getElementById('navToggle')?.addEventListener('click', () => {
+      document.getElementById('mainNav').classList.toggle('open');
+    });
+
+    (function () {
+      const form = document.getElementById('apoiarForm');
+      const msg = document.getElementById('apoiarMessage');
+      const btn = document.getElementById('apoiarSubmitBtn');
+      const formCard = document.getElementById('apoiarFormCard');
+      const successCard = document.getElementById('apoiarSuccess');
+      const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.workers.dev';
+
+      form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        msg.innerHTML = '';
+
+        const contact = (document.getElementById('apoiar_contact')?.value || '').trim();
+        const amountRaw = document.getElementById('apoiar_amount')?.value;
+        const amount = Number(amountRaw);
+        const method = document.getElementById('apoiar_method')?.value || '';
+        const note = (document.getElementById('apoiar_note')?.value || '').trim();
+
+        if (!contact) {
+          msg.innerHTML = '<div class="alert alert-danger">Indique o nome ou contacto.</div>';
+          return;
+        }
+        if (!amountRaw || !Number.isFinite(amount) || amount < 100) {
+          msg.innerHTML = '<div class="alert alert-danger">Indique um montante válido (mínimo 100 Kz).</div>';
+          return;
+        }
+        if (!method) {
+          msg.innerHTML = '<div class="alert alert-danger">Seleccione o método de pagamento.</div>';
+          return;
+        }
+
+        const methodLabel = method === 'express' ? 'Express 10116'
+          : method === 'paypay' ? 'PayPay'
+          : 'Outro';
+        const amount_note = `${amount} Kz via ${methodLabel}` + (note ? ` – ${note}` : '');
+
+        btn.disabled = true;
+        btn.textContent = 'A registar…';
+        msg.innerHTML = '<div class="state-box" style="padding:1rem;"><div class="spinner" style="margin:0 auto 0.5rem;"></div><p>A enviar…</p></div>';
+
+        try {
+          const res = await fetch(`${API_BASE}/donation-intent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contact,
+              amount_note,
+              public_code: null
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'Não foi possível registar. Tente novamente.');
+          }
+          formCard.style.display = 'none';
+          successCard.style.display = 'block';
+          successCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) {
+          msg.innerHTML = `<div class="alert alert-danger">${(err && err.message) ? err.message : 'Erro de rede.'}</div>`;
+          btn.disabled = false;
+          btn.textContent = 'Registar intenção de apoio';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

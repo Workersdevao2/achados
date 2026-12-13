@@ -22,7 +22,7 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 - Checkbox obrigatório de confirmação de propriedade (crime se falso)
 - Carência de 7 dias (`hold_until`) após aceitar reclamação — libertável por parceiro, admin ou cron automático
 - Confirmar devolução só após hold expirado/libertado
-- Intenção de doação (`POST /donation-intent`) + link externo; painel admin lista intenções
+- Intenção de doação (`POST /donation-intent`) + página **Apoiar** (`apoiar.html`: Express 10116 + PayPay + formulário); painel admin lista intenções
 - Listagens parceiro/admin priorizam crianças
 
 ## Quick start (recursos Cloudflare já existentes)

@@ -345,3 +345,12 @@ Phase 3 + partner self-registration are live. For any new work: read section 6 (
 
 **End of handoff.**  
 Any new AI reading this should treat **section 6** as the current source of truth for what is open, subject only to explicit human corrections.
+---
+
+## Payment / Doações (2026-12-13)
+
+- Phase A (static) live: `apoiar.html`
+- Instructions: Multicaixa Express entidade **10116** (PayPay África) + PayPay + contacto **973 434 122**
+- Form mandatory (contact + amount + method) → existing `POST /donation-intent`
+- Nav link "Apoiar" on public pages; `DONATION_EXTERNAL_URL` → apoiar.html
+- Real PayPay API integration (Phase B) pending owner credentials (Partner ID + RSA keys)

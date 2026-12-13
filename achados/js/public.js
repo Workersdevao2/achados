@@ -437,7 +437,7 @@ const AchadosPublic = {
                 <input type="text" id="don_note" class="form-control" maxlength="120" placeholder="Ex: quero ajudar com 2000 Kz" />
               </div>
               <button type="button" class="btn btn-secondary" id="donIntentBtn" style="margin-right:0.5rem;">Registar intenção de apoio</button>
-              <a class="btn btn-primary" id="donExternalLink" href="https://achados.ao/doar" target="_blank" rel="noopener">Abrir página de doação</a>
+              <a class="btn btn-primary" id="donExternalLink" href="apoiar.html" rel="noopener">Abrir página de doação</a>
               <div id="donMessage" style="margin-top:0.75rem;"></div>
             </div>
           </div>

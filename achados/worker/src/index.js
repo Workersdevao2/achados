@@ -35,8 +35,8 @@ const POINTS_PER_CONFIRM = 10;
 const PEOPLE_CATEGORIES = ['crianca', 'pessoa'];
 const HOLD_DAYS = 7;
 /** Placeholder external donation link – replace with real ONG account when available */
-const DONATION_EXTERNAL_URL = 'https://achados.ao/doar';
-const DONATION_IBAN_HINT = 'Contacte a equipa Achados AO para dados bancários da ONG.';
+const DONATION_EXTERNAL_URL = 'https://achados.ao/apoiar.html';
+const DONATION_IBAN_HINT = 'Multicaixa Express: entidade 10116 (PayPay África). Contacto: 973 434 122.';
 
 const PARTNER_TYPES = [
   'esquadra', 'bombeiros', 'admin', 'hospital', 'uni', 'centro',
