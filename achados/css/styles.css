@@ -627,7 +627,7 @@ body.admin-open .site-footer {
 /* Admin shell – left sidebar + main content (full remaining viewport height) */
 .admin-shell {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   flex: 1;
   min-height: calc(100vh - 57px);
   width: 100%;
@@ -642,8 +642,12 @@ body.admin-open .site-footer {
   display: flex;
   flex-direction: column;
   padding: 1rem 0.75rem;
-  min-height: 100%;
+  position: sticky;
+  top: 57px;
+  height: calc(100vh - 57px);
+  max-height: calc(100vh - 57px);
   overflow-y: auto;
+  align-self: flex-start;
 }
 
 .admin-sidebar-head {
