@@ -79,3 +79,40 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 
 As vistas públicas nunca expõem números de documento, nomes completos, contactos nem fotos legíveis de BI/ID.
 Para crianças/pessoas: só primeiro nome + alcunha (limitado), sem foto de face, sem contacto do responsável, sem `private_data_json`.
+
+## App instalável (PWA)
+
+O site é uma Progressive Web App (online-only). Quando o site em Cloudflare Pages é actualizado, a versão instalada também recebe as alterações (network-first no service worker).
+
+### Ficheiros PWA
+- `manifest.webmanifest` — nome, ícones, `start_url` / `scope` relativos
+- `sw.js` — network-first para HTML e JS; cache curto só para CSS/imagens
+- `js/pwa.js` — registo do service worker em todas as páginas
+- `assets/icon-192.png`, `assets/icon-512.png` — gerados a partir de `assets/logo.jpeg`
+
+### Como instalar
+
+**Android (Chrome)**  
+1. Abrir o site no Chrome.  
+2. Menu → “Instalar aplicação” / “Adicionar ao ecrã principal”.  
+3. Confirmar. O atalho abre em modo standalone.
+
+**iOS (Safari)**  
+1. Abrir o site no Safari.  
+2. Botão Partilhar → “Adicionar ao Ecrã Principal”.  
+3. Confirmar. (Safari não mostra o banner de instalação automático.)
+
+**Desktop (Chrome / Edge)**  
+1. Abrir o site.  
+2. Ícone de instalação na barra de endereço, ou Menu → “Instalar Achados AO”.
+
+### Actualizações
+- HTML e JS: sempre da rede (não ficam presos a uma versão antiga).  
+- CSS e imagens: cache local; limpam-se quando o `SW_VERSION` em `sw.js` muda.  
+- Após um deploy no Pages, fechar e reabrir a app instalada (ou um refresh) mostra o conteúdo novo. Não é preciso reinstalar.
+
+### Verificação rápida
+1. Chrome DevTools → Application → Manifest e Service Workers OK.  
+2. Lighthouse → “Installable”.  
+3. Instalar → alterar texto visível no Pages → reabrir a app → conteúdo novo sem reinstalar.  
+4. Admin e área parceiro funcionam dentro da janela standalone.

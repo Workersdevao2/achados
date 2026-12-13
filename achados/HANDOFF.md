@@ -1,7 +1,7 @@
 # HANDOFF – Achados AO (Perdidos e Achados)
 
 **Last updated:** 2026-12-13  
-**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05). **KV fully removed** (2026-12-13): admin sessions + partner reg rate limits + catalog all use D1 only. Remaining Phase 4 items are product decisions only.
+**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05). **KV fully removed** (2026-12-13). **PWA installable** (2026-12-13): full-site, online-only, network-first SW so installed app tracks Pages deploys. Remaining Phase 4 items are product decisions only.
 
 This file exists so another AI (or human) can pick up exactly where the previous session stopped, without losing context.
 
@@ -354,3 +354,37 @@ Any new AI reading this should treat **section 6** as the current source of trut
 - Form mandatory (contact + amount + method) → existing `POST /donation-intent`
 - Nav link "Apoiar" on public pages; `DONATION_EXTERNAL_URL` → apoiar.html
 - Real PayPay API integration (Phase B) pending owner credentials (Partner ID + RSA keys)
+
+---
+
+## PWA – App instalável (2026-12-13)
+
+**Decision:** PWA only (no Capacitor / App Store / Play Store in this increment). Online-only. Full site (public + partner + admin). Name **Achados AO**, theme `#C8102E`, icons from `assets/logo.jpeg`.
+
+### What was added
+| File | Role |
+|------|------|
+| `manifest.webmanifest` | name, short_name, start_url `./`, scope `./`, display standalone, icons 192/512 |
+| `sw.js` | Network-first for navigations + HTML + JS; cache-first only for `/css/`, `/assets/`; `skipWaiting` + `clients.claim`; versioned cache name `achados-ao-v1` |
+| `js/pwa.js` | Registers `./sw.js` once on every page |
+| `assets/icon-192.png`, `assets/icon-512.png` | Square PNGs generated from logo (white bg, logo centred) |
+| All `*.html` | `link rel="manifest"`, theme-color, apple-touch-icon, `js/pwa.js` |
+
+### Why this avoids the “web updates, installed app is stale” problem
+- HTML and main JS are **never** served from a long-lived cache (network-first).
+- New SW activates with `skipWaiting` + `clients.claim`.
+- Bump `SW_VERSION` in `sw.js` when you need to force static-asset cache invalidation after a CSS/image change that must be immediate everywhere.
+
+### How to verify after Pages deploy
+1. Chrome → Application → Manifest + Service Worker registered.
+2. Lighthouse → Installable.
+3. Install on Android/desktop → change a visible string on Pages → reopen installed app → new content without reinstall.
+4. iOS Safari → Partilhar → Adicionar ao Ecrã Principal → same.
+5. Admin login + partner token flows still work inside the standalone window.
+
+### Phase B (future only – not started)
+If store presence is required later: Capacitor (or Android TWA) that loads the **live production URL** (or Capgo live update). Do **not** ship a locally bundled HTML/JS shell without a live-update channel — that recreates the stale-app failure mode.
+
+### Least confident
+- Icon quality from wide `logo.jpeg` (1600×533); a true square logo PNG would improve maskable icons.
+- Relative `start_url`/`scope` work on both custom domain and `*.pages.dev`; confirm after first deploy.
