@@ -850,3 +850,275 @@ body.admin-open .site-footer {
   color: var(--color-gray-800, #1f2937);
   background: rgba(0,0,0,0.04);
 }
+
+/* —— Install app (PWA) —— */
+.main-nav a[data-install-app] {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.install-section {
+  margin-top: 2.5rem;
+  padding: 1.5rem 1.15rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.install-section h2 {
+  font-size: 1.2rem;
+  font-weight: 800;
+  margin-bottom: 0.5rem;
+  color: var(--color-gray-900);
+}
+
+.install-section > p.lead {
+  color: var(--color-gray-500);
+  font-size: 0.95rem;
+  margin-bottom: 1.25rem;
+}
+
+.install-grid {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .install-grid {
+    grid-template-columns: 1fr 1.1fr;
+    align-items: start;
+  }
+}
+
+.install-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.install-steps li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  font-size: 0.92rem;
+  color: var(--color-gray-700);
+  line-height: 1.45;
+}
+
+.install-steps .step-num {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: white;
+  font-weight: 700;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.install-platform {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-gray-200);
+}
+
+.install-platform h3 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+  color: var(--color-gray-900);
+}
+
+.install-platform p {
+  font-size: 0.88rem;
+  color: var(--color-gray-700);
+  line-height: 1.45;
+  margin-bottom: 0.65rem;
+}
+
+.install-note {
+  font-size: 0.82rem;
+  color: var(--color-gray-500);
+  margin-top: 0.75rem;
+}
+
+/* CSS iPhone mockup (instructional) */
+.iphone-mock {
+  margin: 0 auto;
+  width: 100%;
+  max-width: 220px;
+}
+
+.iphone-frame {
+  background: #111;
+  border-radius: 28px;
+  padding: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  border: 2px solid #333;
+}
+
+.iphone-notch {
+  width: 38%;
+  height: 8px;
+  background: #111;
+  border-radius: 0 0 8px 8px;
+  margin: 0 auto 6px;
+  position: relative;
+  z-index: 2;
+}
+
+.iphone-screen {
+  background: #f5f5f7;
+  border-radius: 18px;
+  overflow: hidden;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.iphone-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px 4px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #111;
+}
+
+.iphone-page {
+  flex: 1;
+  background: linear-gradient(180deg, #1a1a1a 0%, #2a2a2a 40%, #f5f5f5 40%);
+  padding: 0.5rem 0.6rem 0.4rem;
+}
+
+.iphone-page-bar {
+  background: #fff;
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.62rem;
+  color: #444;
+  text-align: center;
+  margin-bottom: 0.5rem;
+  border: 1px solid #e5e5e5;
+}
+
+.iphone-page-title {
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 0.35rem;
+}
+
+.iphone-page-title span {
+  color: #F7C948;
+}
+
+.iphone-share-sheet {
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 14px 14px 0 0;
+  margin-top: auto;
+  padding: 0.55rem 0.65rem 0.7rem;
+  border-top: 1px solid #e5e5e5;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.iphone-share-sheet .sheet-label {
+  font-size: 0.62rem;
+  color: #777;
+  text-align: center;
+  margin-bottom: 0.4rem;
+}
+
+.iphone-share-icons {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+.iphone-share-icons span {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #e8e8ed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+}
+
+.iphone-share-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #fff;
+  border: 1.5px solid var(--color-primary);
+  border-radius: 10px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.12);
+}
+
+.iphone-share-row .plus-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--color-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.iphone-home-bar {
+  width: 36%;
+  height: 4px;
+  background: #ccc;
+  border-radius: 4px;
+  margin: 6px auto 2px;
+}
+
+/* Install modal overrides */
+#installModal .modal-card {
+  max-width: 480px;
+  max-height: min(90vh, 640px);
+  overflow-y: auto;
+}
+
+#installModal .modal-body {
+  margin-bottom: 0.75rem;
+}
+
+#installModal .install-modal-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 480px) {
+  #installModal .install-modal-grid {
+    grid-template-columns: 140px 1fr;
+    align-items: start;
+  }
+  #installModal .iphone-mock {
+    max-width: 140px;
+  }
+  #installModal .iphone-screen {
+    min-height: 210px;
+  }
+}
+
+body.is-standalone .js-install-cta {
+  display: none !important;
+}

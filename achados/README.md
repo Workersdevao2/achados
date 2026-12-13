@@ -92,19 +92,21 @@ O site é uma Progressive Web App (online-only). Quando o site em Cloudflare Pag
 
 ### Como instalar
 
-**Android (Chrome)**  
-1. Abrir o site no Chrome.  
-2. Menu → “Instalar aplicação” / “Adicionar ao ecrã principal”.  
-3. Confirmar. O atalho abre em modo standalone.
+No site: menu **Instalar app** (hambúrguer e navegação desktop) abre um modal com os passos. Na página inicial há também a secção **Instalar a app Achados AO** (com mockup iOS).
 
-**iOS (Safari)**  
+**iOS (Safari)** — obrigatório usar Safari  
 1. Abrir o site no Safari.  
-2. Botão Partilhar → “Adicionar ao Ecrã Principal”.  
-3. Confirmar. (Safari não mostra o banner de instalação automático.)
+2. Botão **Partilhar** (quadrado com seta para cima).  
+3. **Adicionar ao Ecrã Principal** → confirmar.  
+(Safari não mostra o banner de instalação automático.)
+
+**Android (Chrome)**  
+Menu ⋮ → “Instalar aplicação” / “Adicionar ao ecrã principal”.
 
 **Desktop (Chrome / Edge)**  
-1. Abrir o site.  
-2. Ícone de instalação na barra de endereço, ou Menu → “Instalar Achados AO”.
+Ícone de instalação na barra de endereço, ou Menu → “Instalar Achados AO”.
+
+Quando a app já está instalada e a correr em modo standalone, os botões “Instalar app” ficam ocultos.
 
 ### Actualizações
 - HTML e JS: sempre da rede (não ficam presos a uma versão antiga).  
