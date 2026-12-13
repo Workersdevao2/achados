@@ -1,0 +1,1411 @@
+/**
+ * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
+ * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /partner/register,
+ *         /admin/data, /cloudinary/sign, /donation-intent
+ * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
+ * Partner self-registration: public apply → pending → admin approve/reject + token once
+ *
+ * Secrets (set via wrangler secret put):
+ *   - ADMIN_PASSWORD (required for admin)
+ *   - CLOUDINARY_API_SECRET (required for signed photo uploads)
+ *
+ * Bindings (wrangler.toml):
+ *   - DB          → D1 database
+ *   - CATALOG     → KV namespace
+ */
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const ALLOWED_STATUSES = [
+  'Entrega pendente',
+  'Recebido no posto',
+  'Em validação',
+  'Devolvido',
+  'Encerrado'
+];
+
+const CLAIM_STATUSES = ['pendente', 'em_analise', 'aceite', 'rejeitado'];
+const CLAIMABLE_ITEM_STATUSES = ['Recebido no posto', 'Em validação'];
+const MAX_ACTIVE_CLAIMS = 3;
+const MAX_QUESTIONS = 3;
+const POINTS_PER_CONFIRM = 10;
+const PEOPLE_CATEGORIES = ['crianca', 'pessoa'];
+const HOLD_DAYS = 7;
+/** Placeholder external donation link – replace with real ONG account when available */
+const DONATION_EXTERNAL_URL = 'https://achados.ao/doar';
+const DONATION_IBAN_HINT = 'Contacte a equipa Achados AO para dados bancários da ONG.';
+
+const PARTNER_TYPES = [
+  'esquadra', 'bombeiros', 'admin', 'hospital', 'uni', 'centro',
+  'loja', 'multicaixa', 'igreja', 'other'
+];
+/** Max partner registration attempts per IP per 24h (KV) */
+const PARTNER_REG_MAX_PER_DAY = 3;
+const PARTNER_REG_RATE_TTL = 86400;
+
+/** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
+const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
+const CLOUDINARY_API_KEY = '389414115195455';
+const CLOUDINARY_FOLDER = 'achados';
+/** Signature validity window (seconds). Cloudinary accepts up to 1h; we keep it short. */
+const CLOUDINARY_SIGN_TTL = 120;
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...CORS }
+  });
+}
+
+function error(msg, status = 400) {
+  return json({ ok: false, error: msg }, status);
+}
+
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = 'AO-';
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function generateId() {
+  return crypto.randomUUID();
+}
+
+const TOKEN_HASH_PREFIX = 'sha256:';
+
+function bytesToHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function bytesToBase64Url(buf) {
+  let s = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function hashToken(plain) {
+  const data = new TextEncoder().encode(String(plain || ''));
+  const dig = await crypto.subtle.digest('SHA-256', data);
+  return TOKEN_HASH_PREFIX + bytesToHex(dig);
+}
+
+function isHashedToken(stored) {
+  return typeof stored === 'string' && stored.startsWith(TOKEN_HASH_PREFIX);
+}
+
+async function generatePartnerToken() {
+  const buf = new Uint8Array(24);
+  crypto.getRandomValues(buf);
+  return bytesToBase64Url(buf);
+}
+
+/**
+ * Verify partner token against stored value (hashed or legacy plain).
+ * @returns {{ ok: boolean, upgrade?: boolean }}
+ */
+async function verifyPartnerToken(presented, stored) {
+  if (!presented || !stored) return { ok: false };
+  if (isHashedToken(stored)) {
+    const h = await hashToken(presented);
+    const match = await timingSafeEqual(h, stored);
+    return { ok: match };
+  }
+  // Legacy plain-text (Phase 1 demo tokens)
+  if (presented === stored) return { ok: true, upgrade: true };
+  return { ok: false };
+}
+
+function normalizeQuestions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((q) => String(q || '').trim())
+    .filter(Boolean)
+    .slice(0, MAX_QUESTIONS);
+}
+
+function parseJsonArray(str) {
+  try {
+    const v = JSON.parse(str || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+// ---------- Catalog (KV or fallback) ----------
+async function getCatalog(env) {
+  try {
+    if (env.CATALOG) {
+      const raw = await env.CATALOG.get('catalog');
+      if (raw) return JSON.parse(raw);
+    }
+  } catch (_) {}
+
+  let partners = [];
+  try {
+    const { results } = await env.DB.prepare(
+      `SELECT id, name, type, address, municipio, provincia FROM partners WHERE status = 'active'`
+    ).all();
+    partners = results || [];
+  } catch (_) {}
+
+  return {
+    categories: [
+      { id: 'bi', name: 'Bilhete de Identidade e documentos pessoais', icon: '🪪' },
+      { id: 'passaporte', name: 'Passaporte', icon: '🛂' },
+      { id: 'carta', name: 'Carta de condução', icon: '🚗' },
+      { id: 'cartoes', name: 'Cartões bancários e carteiras', icon: '💳' },
+      { id: 'telemoveis', name: 'Telemóveis e electrónicos', icon: '📱' },
+      { id: 'chaves', name: 'Chaves', icon: '🔑' },
+      { id: 'malas', name: 'Malas e mochilas', icon: '🎒' },
+      { id: 'docs', name: 'Documentos académicos / profissionais', icon: '📄' },
+      { id: 'outros', name: 'Bens diversos e outros', icon: '📦' },
+      { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
+      { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
+    ],
+    partners
+  };
+}
+
+// ---------- Public submit (found item) ----------
+async function handleSubmit(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  if (body.type !== 'found') {
+    return error('Tipo de submissão não suportado nesta fase');
+  }
+
+  const {
+    category,
+    description_public,
+    zone,
+    municipio,
+    provincia = 'Luanda',
+    found_date_approx,
+    partner_id,
+    finder_contact,
+    photo_urls = [],
+    validation_questions = [],
+    private_data = null
+  } = body;
+
+  if (!category || !description_public || !zone || !municipio || !partner_id || !finder_contact) {
+    return error('Campos obrigatórios em falta');
+  }
+
+  const isPeople = PEOPLE_CATEGORIES.includes(category);
+
+  // For people categories, require basic name fields inside private_data
+  let privatePayload = {};
+  if (isPeople) {
+    const pd = private_data && typeof private_data === 'object' ? private_data : {};
+    const first = String(pd.first_name || '').trim();
+    const last = String(pd.last_name || '').trim();
+    const nick = String(pd.nickname || '').trim();
+    if (!first && !nick) {
+      return error('Para criança/pessoa indique pelo menos o primeiro nome ou a alcunha.');
+    }
+    privatePayload = {
+      first_name: first,
+      last_name: last,
+      nickname: nick,
+      approx_age: String(pd.approx_age || '').trim(),
+      father_contact: String(pd.father_contact || '').trim(),
+      notes: String(pd.notes || '').trim()
+    };
+  }
+
+  const sensitive = /\b\d{6,}\b|BI\s*\d|passaporte\s*\d/i;
+  if (sensitive.test(description_public)) {
+    return error('A descrição pública não pode conter números de documentos. Use apenas descrição genérica.');
+  }
+
+  const questions = normalizeQuestions(validation_questions);
+
+  const id = generateId();
+  let public_code = generateCode();
+  let attempts = 0;
+  while (attempts < 5) {
+    const exists = await env.DB.prepare('SELECT 1 FROM items WHERE public_code = ?').bind(public_code).first();
+    if (!exists) break;
+    public_code = generateCode();
+    attempts++;
+  }
+
+  await env.DB.prepare(`
+    INSERT INTO items (
+      id, public_code, category, description_public, zone, municipio, provincia,
+      found_date_approx, photo_urls_json, status, partner_id, finder_contact,
+      validation_questions_json, private_data_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?, ?)
+  `).bind(
+    id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
+    provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
+    partner_id, finder_contact.trim(), JSON.stringify(questions),
+    JSON.stringify(privatePayload)
+  ).run();
+
+  return json({
+    ok: true,
+    public_code,
+    status: 'Entrega pendente',
+    message: isPeople
+      ? 'Registo criado. Entregue a informação / fotografia no posto escolhido se aplicável.'
+      : 'Registo criado. Entregue o objecto físico no posto escolhido.'
+  });
+}
+
+// ---------- Public search (safe fields only) ----------
+async function handlePublicItems(url, env) {
+  const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+  const category = url.searchParams.get('category') || '';
+  const municipio = (url.searchParams.get('municipio') || '').trim().toLowerCase();
+
+  let sql = `
+    SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
+           i.provincia, i.found_date_approx, i.status, i.photo_urls_json,
+           i.validation_questions_json, i.private_data_json, i.hold_until,
+           p.name AS partner_name
+    FROM items i
+    LEFT JOIN partners p ON p.id = i.partner_id
+    WHERE i.deleted_at IS NULL
+      AND i.status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
+  `;
+  const params = [];
+
+  if (category) {
+    sql += ` AND i.category = ?`;
+    params.push(category);
+  }
+  if (municipio) {
+    sql += ` AND lower(i.municipio) LIKE ?`;
+    params.push('%' + municipio + '%');
+  }
+  if (q) {
+    // Search public description/zone OR (for people) first_name / nickname inside private JSON
+    sql += ` AND (
+      lower(i.description_public) LIKE ? OR lower(i.zone) LIKE ? OR lower(i.public_code) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.first_name'), '')) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.nickname'), '')) LIKE ?
+      OR lower(COALESCE(json_extract(i.private_data_json, '$.last_name'), '')) LIKE ?
+    )`;
+    const like = '%' + q + '%';
+    params.push(like, like, like, like, like, like);
+  }
+
+  sql += ` ORDER BY
+    CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END,
+    i.created_at DESC
+    LIMIT 50`;
+
+  const stmt = env.DB.prepare(sql);
+  const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+
+  const items = (results || []).map((row) => {
+    const questions = parseJsonArray(row.validation_questions_json);
+    const claimable = CLAIMABLE_ITEM_STATUSES.includes(row.status);
+    const isPeople = PEOPLE_CATEGORIES.includes(row.category);
+
+    // Parse private data only server-side; never expose full object or sensitive fields
+    let safeName = null;
+    let nickname = null;
+    if (isPeople) {
+      try {
+        const pd = JSON.parse(row.private_data_json || '{}');
+        safeName = (pd.first_name || '').trim() || null;
+        nickname = (pd.nickname || '').trim() || null;
+      } catch (_) {}
+    }
+
+    const has_validation_questions = questions.length > 0;
+
+    const base = {
+      id: row.id,
+      public_code: row.public_code,
+      category: row.category,
+      zone: row.zone,
+      municipio: row.municipio,
+      provincia: row.provincia,
+      found_date_approx: row.found_date_approx,
+      status: row.status,
+      partner_name: row.partner_name,
+      claimable,
+      has_validation_questions,
+      is_priority: row.category === 'crianca',
+      hold_until: row.hold_until || null
+    };
+
+    if (isPeople) {
+      // Limited public surface for children/people
+      return {
+        ...base,
+        description_public: safeName
+          ? (nickname ? `${safeName} (“${nickname}”)` : safeName)
+          : (nickname || 'Pessoa / criança registada'),
+        first_name: safeName,
+        nickname,
+        // Never return face photos publicly for people; keep empty list
+        photo_urls: [],
+        validation_questions: claimable ? questions : [],
+        // Explicit flags for UI
+        is_people: true
+      };
+    }
+
+    // Objects / documents – existing behaviour
+    return {
+      ...base,
+      description_public: row.description_public,
+      photo_urls: parseJsonArray(row.photo_urls_json),
+      validation_questions: claimable ? questions : [],
+      is_people: false
+    };
+  });
+
+  return json({ ok: true, items });
+}
+
+// ---------- Public claim ----------
+async function handleClaim(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  const public_code = String(body.public_code || '').trim().toUpperCase();
+  const claimant_contact = String(body.claimant_contact || '').trim();
+  const answers = Array.isArray(body.answers) ? body.answers.map((a) => String(a || '').trim()) : [];
+  const ownership_confirmed = body.ownership_confirmed === true;
+
+  if (!public_code || !claimant_contact) {
+    return error('Código público e contacto são obrigatórios');
+  }
+  if (claimant_contact.length < 5) {
+    return error('Contacto inválido');
+  }
+
+  const item = await env.DB.prepare(
+    `SELECT id, public_code, status, partner_id, category, validation_questions_json, deleted_at
+     FROM items WHERE public_code = ?`
+  ).bind(public_code).first();
+
+  if (!item || item.deleted_at) return error('Código não encontrado', 404);
+  if (!CLAIMABLE_ITEM_STATUSES.includes(item.status)) {
+    return error('Este item ainda não está disponível para reclamação (só após recepção no posto).');
+  }
+
+  // Stronger ownership confirmation required for people / children
+  if (PEOPLE_CATEGORIES.includes(item.category) && !ownership_confirmed) {
+    return error('Deve confirmar explicitamente que é o responsável / dono legítimo. Declaração falsa é crime.');
+  }
+
+  const questions = parseJsonArray(item.validation_questions_json);
+  if (questions.length > 0 && answers.length !== questions.length) {
+    return error('Responda a todas as perguntas de validação');
+  }
+
+  const active = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM claims
+     WHERE item_id = ? AND status IN ('pendente', 'em_analise')`
+  ).bind(item.id).first();
+
+  if ((active?.c || 0) >= MAX_ACTIVE_CLAIMS) {
+    return error('Este item já tem o máximo de reclamações em aberto. Contacte o posto.', 409);
+  }
+
+  const id = generateId();
+  await env.DB.prepare(`
+    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status)
+    VALUES (?, ?, ?, ?, ?, 'pendente')
+  `).bind(id, item.id, item.public_code, claimant_contact, JSON.stringify(answers)).run();
+
+  return json({
+    ok: true,
+    message: 'Reclamação registada. O posto irá analisar e poderá contactá-lo.',
+    requires_hold: PEOPLE_CATEGORIES.includes(item.category)
+  });
+}
+
+// ---------- Partner self-registration (public) ----------
+function clientIp(request) {
+  const cf = request.headers.get('CF-Connecting-IP');
+  if (cf) return cf.trim();
+  const xff = request.headers.get('X-Forwarded-For');
+  if (xff) return xff.split(',')[0].trim();
+  return 'unknown';
+}
+
+function clip(str, max) {
+  return String(str || '').trim().slice(0, max);
+}
+
+async function handlePartnerRegister(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  // Honeypot: bots fill hidden fields; real users leave empty
+  if (body.website || body.company_url) {
+    return json({ ok: true }); // silent success
+  }
+
+  const name = clip(body.name, 120);
+  const type = clip(body.type, 40);
+  const address = clip(body.address, 200);
+  const municipio = clip(body.municipio, 80);
+  const provincia = clip(body.provincia, 80) || 'Luanda';
+  const contact_name = clip(body.contact_name, 120);
+  const contact_phone = clip(body.contact_phone, 30);
+  const application_note = clip(body.application_note, 500);
+
+  if (!name || !type || !address || !municipio || !contact_name || !contact_phone) {
+    return error('Preencha todos os campos obrigatórios.');
+  }
+  if (!PARTNER_TYPES.includes(type)) {
+    return error('Tipo de posto inválido.');
+  }
+
+  // Rate limit by IP via KV
+  const ip = clientIp(request);
+  if (env.CATALOG && ip !== 'unknown') {
+    const key = `rate:partner_reg:${ip}`;
+    try {
+      const raw = await env.CATALOG.get(key);
+      const count = raw ? parseInt(raw, 10) || 0 : 0;
+      if (count >= PARTNER_REG_MAX_PER_DAY) {
+        return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
+      }
+      await env.CATALOG.put(key, String(count + 1), { expirationTtl: PARTNER_REG_RATE_TTL });
+    } catch (e) {
+      console.error('partner reg rate limit failed', e);
+    }
+  }
+
+  const id = generateId();
+  try {
+    await env.DB.prepare(`
+      INSERT INTO partners (
+        id, name, type, address, municipio, provincia,
+        contact_phone, contact_name, application_note,
+        status, api_token_hash, applied_at, created_at, updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?,
+        'pending', NULL, datetime('now'), datetime('now'), datetime('now')
+      )
+    `).bind(
+      id, name, type, address, municipio, provincia,
+      contact_phone, contact_name, application_note || null
+    ).run();
+  } catch (e) {
+    console.error('partner register insert failed', e);
+    return error('Não foi possível registar. Tente novamente.', 500);
+  }
+
+  return json({ ok: true, message: 'Pedido recebido. A equipa Achados AO irá analisar e contactá-lo.' });
+}
+
+// ---------- Partner endpoints ----------
+async function handlePartner(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  const { token, action, data } = body;
+  if (!token) return error('Token em falta', 401);
+
+  const { results: activePartners } = await env.DB.prepare(
+    `SELECT id, name, type, municipio, address, status, api_token_hash
+     FROM partners WHERE status = 'active'`
+  ).all();
+
+  let partner = null;
+  let matchedStored = null;
+  let needsUpgrade = false;
+  for (const row of activePartners || []) {
+    const v = await verifyPartnerToken(token, row.api_token_hash);
+    if (v.ok) {
+      partner = {
+        id: row.id,
+        name: row.name,
+        type: row.type,
+        municipio: row.municipio,
+        address: row.address,
+        status: row.status
+      };
+      matchedStored = row.api_token_hash;
+      needsUpgrade = !!v.upgrade;
+      break;
+    }
+  }
+
+  if (!partner) return error('Token inválido ou posto inactivo', 401);
+
+  if (needsUpgrade && matchedStored) {
+    try {
+      const hashed = await hashToken(token);
+      await env.DB.prepare(
+        `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+      ).bind(hashed, partner.id).run();
+    } catch (e) {
+      console.error('partner token upgrade failed', e);
+    }
+  }
+
+  if (action === 'auth') {
+    return json({ ok: true, partner });
+  }
+
+  if (action === 'list_items') {
+    const { results } = await env.DB.prepare(`
+      SELECT id, public_code, category, description_public, zone, municipio,
+             found_date_approx, status, received_at, created_at, hold_until,
+             validation_questions_json, photo_urls_json, private_data_json
+      FROM items
+      WHERE partner_id = ?
+        AND deleted_at IS NULL
+        AND status IN ('Entrega pendente', 'Recebido no posto', 'Em validação', 'Devolvido')
+      ORDER BY
+        CASE WHEN category = 'crianca' THEN 0 ELSE 1 END,
+        created_at DESC
+      LIMIT 100
+    `).bind(partner.id).all();
+
+    const items = (results || []).map((row) => {
+      let private_data = {};
+      try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) {}
+      const holdActive = row.hold_until
+        ? (Date.parse(String(row.hold_until).replace(' ', 'T') + 'Z') > Date.now())
+        : false;
+      return {
+        id: row.id,
+        public_code: row.public_code,
+        category: row.category,
+        description_public: row.description_public,
+        zone: row.zone,
+        municipio: row.municipio,
+        found_date_approx: row.found_date_approx,
+        status: row.status,
+        received_at: row.received_at,
+        created_at: row.created_at,
+        hold_until: row.hold_until,
+        hold_active: holdActive,
+        is_priority: row.category === 'crianca',
+        is_people: PEOPLE_CATEGORIES.includes(row.category),
+        validation_questions: parseJsonArray(row.validation_questions_json),
+        photo_urls: parseJsonArray(row.photo_urls_json),
+        // Partner may see private fields needed for matching (not public)
+        private_data: PEOPLE_CATEGORIES.includes(row.category) ? private_data : undefined
+      };
+    });
+    return json({ ok: true, items });
+  }
+
+  if (action === 'confirm_receipt') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+
+    const item = await env.DB.prepare(
+      `SELECT id, status, partner_id, public_code, finder_contact, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+    if (item.status !== 'Entrega pendente') return error('Item já não está pendente de entrega');
+
+    const questions = normalizeQuestions(data?.validation_questions);
+    if (questions.length) {
+      await env.DB.prepare(`
+        UPDATE items
+        SET status = 'Recebido no posto',
+            received_at = datetime('now'),
+            updated_at = datetime('now'),
+            validation_questions_json = ?
+        WHERE id = ?
+      `).bind(JSON.stringify(questions), itemId).run();
+    } else {
+      await env.DB.prepare(`
+        UPDATE items
+        SET status = 'Recebido no posto', received_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(itemId).run();
+    }
+
+    // Award points once per item (idempotent via UNIQUE item_id)
+    let pointsAwarded = 0;
+    const contact = (item.finder_contact || '').trim();
+    if (contact) {
+      const existing = await env.DB.prepare(
+        `SELECT id FROM points_ledger WHERE item_id = ?`
+      ).bind(itemId).first();
+      if (!existing) {
+        try {
+          await env.DB.prepare(`
+            INSERT INTO points_ledger (id, item_id, public_code, finder_contact, points, reason, partner_id)
+            VALUES (?, ?, ?, ?, ?, 'confirm_receipt', ?)
+          `).bind(
+            generateId(),
+            itemId,
+            item.public_code || null,
+            contact,
+            POINTS_PER_CONFIRM,
+            partner.id
+          ).run();
+          pointsAwarded = POINTS_PER_CONFIRM;
+        } catch (e) {
+          // UNIQUE race or missing table – do not fail the confirmation
+          console.error('points_ledger insert failed', e);
+        }
+      }
+    }
+
+    return json({ ok: true, status: 'Recebido no posto', points_awarded: pointsAwarded });
+  }
+
+  if (action === 'set_questions') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+    const item = await env.DB.prepare(
+      `SELECT id, partner_id, status, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+
+    const questions = normalizeQuestions(data?.validation_questions);
+    await env.DB.prepare(`
+      UPDATE items SET validation_questions_json = ?, updated_at = datetime('now') WHERE id = ?
+    `).bind(JSON.stringify(questions), itemId).run();
+    return json({ ok: true, validation_questions: questions });
+  }
+
+  if (action === 'list_claims') {
+    const { results } = await env.DB.prepare(`
+      SELECT c.id, c.item_id, c.public_code, c.claimant_contact, c.answers_json, c.status,
+             c.partner_note, c.created_at,
+             i.description_public, i.category, i.status AS item_status,
+             i.validation_questions_json
+      FROM claims c
+      JOIN items i ON i.id = c.item_id
+      WHERE i.partner_id = ?
+      ORDER BY c.created_at DESC
+      LIMIT 100
+    `).bind(partner.id).all();
+
+    const claims = (results || []).map((row) => ({
+      id: row.id,
+      item_id: row.item_id,
+      public_code: row.public_code,
+      claimant_contact: row.claimant_contact,
+      answers: parseJsonArray(row.answers_json),
+      validation_questions: parseJsonArray(row.validation_questions_json),
+      status: row.status,
+      partner_note: row.partner_note,
+      created_at: row.created_at,
+      description_public: row.description_public,
+      category: row.category,
+      item_status: row.item_status
+    }));
+    return json({ ok: true, claims });
+  }
+
+  if (action === 'respond_claim') {
+    const claimId = data?.claim_id;
+    const newStatus = data?.status;
+    const note = data?.partner_note != null ? String(data.partner_note).trim() : null;
+
+    if (!claimId || !newStatus) return error('claim_id e status obrigatórios');
+    if (!CLAIM_STATUSES.includes(newStatus)) return error('Estado de reclamação inválido');
+
+    const claim = await env.DB.prepare(`
+      SELECT c.id, c.item_id, c.status, i.partner_id, i.status AS item_status
+      FROM claims c
+      JOIN items i ON i.id = c.item_id
+      WHERE c.id = ?
+    `).bind(claimId).first();
+
+    if (!claim) return error('Reclamação não encontrada', 404);
+    if (claim.partner_id !== partner.id) return error('Esta reclamação não pertence a este posto', 403);
+
+    await env.DB.prepare(`
+      UPDATE claims SET status = ?, partner_note = COALESCE(?, partner_note), updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(newStatus, note, claimId).run();
+
+    if (newStatus === 'aceite' && claim.item_status !== 'Devolvido' && claim.item_status !== 'Encerrado') {
+      // Start 7-day carência
+      await env.DB.prepare(`
+        UPDATE items
+        SET status = 'Em validação',
+            hold_until = datetime('now', '+7 days'),
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(claim.item_id).run();
+    }
+
+    return json({ ok: true, status: newStatus });
+  }
+
+  // ---- Phase 3: release_hold (partner) ----
+  if (action === 'release_hold') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+    const item = await env.DB.prepare(
+      `SELECT id, partner_id, status, hold_until, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+    await env.DB.prepare(`
+      UPDATE items SET hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, hold_until: null, message: 'Hold libertado. Pode confirmar a devolução.' });
+  }
+
+  // ---- Phase 3: confirm_return (partner) – only if hold expired or cleared ----
+  if (action === 'confirm_return') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id em falta');
+    const item = await env.DB.prepare(
+      `SELECT id, partner_id, status, hold_until, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    if (item.partner_id !== partner.id) return error('Este item não pertence a este posto', 403);
+    if (item.status === 'Devolvido' || item.status === 'Encerrado') {
+      return error('Item já está devolvido ou encerrado');
+    }
+    if (item.hold_until) {
+      const holdTs = Date.parse(item.hold_until.replace(' ', 'T') + 'Z');
+      if (!Number.isNaN(holdTs) && holdTs > Date.now()) {
+        return error('Ainda em período de carência (7 dias). Liberte o hold ou aguarde o prazo.', 409);
+      }
+    }
+    await env.DB.prepare(`
+      UPDATE items SET status = 'Devolvido', hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, status: 'Devolvido', show_donation_cta: true });
+  }
+
+  // Partner self-service: rotate own token (active only; already enforced by login)
+  if (action === 'rotate_token') {
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(
+      `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(hashed, partner.id).run();
+    return json({ ok: true, token: plain, partner_id: partner.id });
+  }
+
+  return error('Acção desconhecida');
+}
+
+// ---------- Admin endpoints ----------
+async function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const enc = new TextEncoder();
+  const bufA = enc.encode(a);
+  const bufB = enc.encode(b);
+  if (bufA.byteLength !== bufB.byteLength) {
+    await crypto.subtle.digest('SHA-256', bufA);
+    return false;
+  }
+  return crypto.subtle.timingSafeEqual(bufA, bufB);
+}
+
+async function handleAdmin(request, env) {
+  if (!env.ADMIN_PASSWORD) {
+    return error('Admin não configurado. Defina o secret ADMIN_PASSWORD.', 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  const { action, password, session, data } = body;
+
+  if (action === 'auth') {
+    if (!password) return error('Password em falta', 401);
+    const ok = await timingSafeEqual(password, env.ADMIN_PASSWORD);
+    if (!ok) return error('Password incorrecta', 401);
+
+    const sessionId = crypto.randomUUID();
+    if (env.CATALOG) {
+      await env.CATALOG.put(`admin_sess:${sessionId}`, '1', { expirationTtl: 28800 });
+    }
+    return json({ ok: true, session: sessionId });
+  }
+
+  if (!session) return error('Sessão em falta', 401);
+  if (env.CATALOG) {
+    const valid = await env.CATALOG.get(`admin_sess:${session}`);
+    if (!valid) return error('Sessão inválida ou expirada', 401);
+  } else {
+    return error('KV CATALOG em falta para sessões admin', 503);
+  }
+
+  if (action === 'list_partners') {
+    const { results } = await env.DB.prepare(`
+      SELECT id, name, type, address, municipio, provincia, status,
+             contact_phone, contact_name, application_note, admin_note,
+             applied_at, api_token_hash, created_at
+      FROM partners
+      ORDER BY
+        CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+        COALESCE(applied_at, created_at) DESC
+    `).all();
+    const partners = (results || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      type: p.type,
+      address: p.address,
+      municipio: p.municipio,
+      provincia: p.provincia,
+      status: p.status,
+      contact_phone: p.contact_phone || null,
+      contact_name: p.contact_name || null,
+      application_note: p.application_note || null,
+      admin_note: p.admin_note || null,
+      applied_at: p.applied_at || null,
+      created_at: p.created_at,
+      token_hashed: isHashedToken(p.api_token_hash),
+      token_hint: p.api_token_hash
+        ? String(p.api_token_hash).slice(0, 12) + '…'
+        : '—'
+    }));
+    return json({ ok: true, partners });
+  }
+
+  if (action === 'rotate_partner_token') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+
+    const row = await env.DB.prepare(
+      `SELECT id FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(
+      `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(hashed, partnerId).run();
+
+    return json({ ok: true, token: plain, partner_id: partnerId });
+  }
+
+  if (action === 'approve_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+
+    const row = await env.DB.prepare(
+      `SELECT id, status FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    if (row.status !== 'pending') {
+      return error('Só é possível aprovar pedidos em estado pending.', 409);
+    }
+
+    const plain = await generatePartnerToken();
+    const hashed = await hashToken(plain);
+    await env.DB.prepare(`
+      UPDATE partners
+      SET status = 'active', api_token_hash = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(hashed, partnerId).run();
+
+    return json({ ok: true, token: plain, partner_id: partnerId, status: 'active' });
+  }
+
+  if (action === 'reject_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+    const note = clip(data?.admin_note, 500);
+
+    const row = await env.DB.prepare(
+      `SELECT id, status FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    if (row.status !== 'pending') {
+      return error('Só é possível rejeitar pedidos em estado pending.', 409);
+    }
+
+    await env.DB.prepare(`
+      UPDATE partners
+      SET status = 'suspended', admin_note = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(note || null, partnerId).run();
+
+    return json({ ok: true, partner_id: partnerId, status: 'suspended' });
+  }
+
+  if (action === 'list_items') {
+    const statusFilter = data?.status || '';
+    const includeDeleted = data?.include_deleted === true;
+    let sql = `
+      SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
+             i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
+             i.photo_urls_json, i.hold_until, i.private_data_json, p.name AS partner_name
+      FROM items i
+      LEFT JOIN partners p ON p.id = i.partner_id
+    `;
+    const params = [];
+    const where = [];
+    if (!includeDeleted) {
+      where.push(`i.deleted_at IS NULL`);
+    }
+    if (statusFilter && ALLOWED_STATUSES.includes(statusFilter)) {
+      where.push(`i.status = ?`);
+      params.push(statusFilter);
+    }
+    if (where.length) sql += ` WHERE ` + where.join(' AND ');
+    sql += ` ORDER BY CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END, i.created_at DESC LIMIT 100`;
+    const stmt = env.DB.prepare(sql);
+    const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+    const items = (results || []).map((row) => {
+      let private_data = undefined;
+      if (PEOPLE_CATEGORIES.includes(row.category)) {
+        try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) { private_data = {}; }
+      }
+      const holdActive = row.hold_until
+        ? (Date.parse(String(row.hold_until).replace(' ', 'T') + 'Z') > Date.now())
+        : false;
+      return {
+        ...row,
+        photo_urls: parseJsonArray(row.photo_urls_json),
+        private_data,
+        hold_active: holdActive,
+        is_priority: row.category === 'crianca',
+        is_people: PEOPLE_CATEGORIES.includes(row.category),
+        private_data_json: undefined
+      };
+    });
+    return json({ ok: true, items });
+  }
+
+  if (action === 'soft_delete') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id obrigatório');
+
+    const item = await env.DB.prepare(
+      `SELECT id, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item) return error('Item não encontrado', 404);
+
+    if (!item.deleted_at) {
+      await env.DB.prepare(`
+        UPDATE items SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?
+      `).bind(itemId).run();
+    }
+    return json({ ok: true, deleted: true });
+  }
+
+  if (action === 'set_status') {
+    const itemId = data?.item_id;
+    const newStatus = data?.status;
+    if (!itemId || !newStatus) return error('item_id e status obrigatórios');
+    if (!ALLOWED_STATUSES.includes(newStatus)) return error('Estado inválido');
+
+    const item = await env.DB.prepare(
+      `SELECT id, status, hold_until, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item) return error('Item não encontrado', 404);
+    if (item.deleted_at) return error('Item eliminado — não é possível alterar o estado');
+
+    // Block Devolvido while 7-day hold is still active (unless admin also clears hold first)
+    if (newStatus === 'Devolvido' && item.hold_until) {
+      const holdTs = Date.parse(String(item.hold_until).replace(' ', 'T') + 'Z');
+      if (!Number.isNaN(holdTs) && holdTs > Date.now()) {
+        return error('Item ainda em carência de 7 dias. Liberte o hold primeiro ou aguarde o prazo.', 409);
+      }
+    }
+
+    const extra =
+      newStatus === 'Recebido no posto' && item.status === 'Entrega pendente'
+        ? `, received_at = datetime('now')`
+        : '';
+    const clearHold = newStatus === 'Devolvido' ? `, hold_until = NULL` : '';
+
+    await env.DB.prepare(`
+      UPDATE items SET status = ?, updated_at = datetime('now')${extra}${clearHold} WHERE id = ?
+    `).bind(newStatus, itemId).run();
+
+    return json({ ok: true, status: newStatus });
+  }
+
+  if (action === 'list_claims') {
+    const statusFilter = data?.status || '';
+    let sql = `
+      SELECT c.id, c.item_id, c.public_code, c.claimant_contact, c.answers_json, c.status,
+             c.partner_note, c.created_at,
+             i.description_public, i.category, i.status AS item_status,
+             i.validation_questions_json, p.name AS partner_name
+      FROM claims c
+      JOIN items i ON i.id = c.item_id
+      LEFT JOIN partners p ON p.id = i.partner_id
+    `;
+    const params = [];
+    if (statusFilter && CLAIM_STATUSES.includes(statusFilter)) {
+      sql += ` WHERE c.status = ?`;
+      params.push(statusFilter);
+    }
+    sql += ` ORDER BY c.created_at DESC LIMIT 100`;
+    const stmt = env.DB.prepare(sql);
+    const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+
+    const claims = (results || []).map((row) => ({
+      id: row.id,
+      item_id: row.item_id,
+      public_code: row.public_code,
+      claimant_contact: row.claimant_contact,
+      answers: parseJsonArray(row.answers_json),
+      validation_questions: parseJsonArray(row.validation_questions_json),
+      status: row.status,
+      partner_note: row.partner_note,
+      created_at: row.created_at,
+      description_public: row.description_public,
+      category: row.category,
+      item_status: row.item_status,
+      partner_name: row.partner_name
+    }));
+    return json({ ok: true, claims });
+  }
+
+  if (action === 'respond_claim') {
+    const claimId = data?.claim_id;
+    const newStatus = data?.status;
+    const note = data?.partner_note != null ? String(data.partner_note).trim() : null;
+
+    if (!claimId || !newStatus) return error('claim_id e status obrigatórios');
+    if (!CLAIM_STATUSES.includes(newStatus)) return error('Estado de reclamação inválido');
+
+    const claim = await env.DB.prepare(`
+      SELECT c.id, c.item_id, i.status AS item_status
+      FROM claims c
+      JOIN items i ON i.id = c.item_id
+      WHERE c.id = ?
+    `).bind(claimId).first();
+
+    if (!claim) return error('Reclamação não encontrada', 404);
+
+    await env.DB.prepare(`
+      UPDATE claims SET status = ?, partner_note = COALESCE(?, partner_note), updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(newStatus, note, claimId).run();
+
+    if (newStatus === 'aceite' && claim.item_status !== 'Devolvido' && claim.item_status !== 'Encerrado') {
+      await env.DB.prepare(`
+        UPDATE items
+        SET status = 'Em validação',
+            hold_until = datetime('now', '+7 days'),
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(claim.item_id).run();
+    }
+
+    return json({ ok: true, status: newStatus });
+  }
+
+  // Admin force release hold
+  if (action === 'release_hold') {
+    const itemId = data?.item_id;
+    if (!itemId) return error('item_id obrigatório');
+    const item = await env.DB.prepare(
+      `SELECT id, deleted_at FROM items WHERE id = ?`
+    ).bind(itemId).first();
+    if (!item || item.deleted_at) return error('Item não encontrado', 404);
+    await env.DB.prepare(`
+      UPDATE items SET hold_until = NULL, updated_at = datetime('now') WHERE id = ?
+    `).bind(itemId).run();
+    return json({ ok: true, hold_until: null });
+  }
+
+  if (action === 'list_donations') {
+    const { results } = await env.DB.prepare(`
+      SELECT id, item_id, public_code, contact, amount_note, created_at
+      FROM donations_intent
+      ORDER BY created_at DESC
+      LIMIT 100
+    `).all();
+    return json({ ok: true, donations: results || [] });
+  }
+
+  if (action === 'list_points') {
+    const { results } = await env.DB.prepare(`
+      SELECT pl.id, pl.item_id, pl.public_code, pl.finder_contact, pl.points,
+             pl.reason, pl.partner_id, pl.created_at,
+             p.name AS partner_name
+      FROM points_ledger pl
+      LEFT JOIN partners p ON p.id = pl.partner_id
+      ORDER BY pl.created_at DESC
+      LIMIT 100
+    `).all();
+
+    const entries = (results || []).map((row) => ({
+      id: row.id,
+      item_id: row.item_id,
+      public_code: row.public_code,
+      // Truncate contact for ops display (still private surface)
+      finder_contact_hint: row.finder_contact
+        ? String(row.finder_contact).slice(0, 4) + '…'
+        : '—',
+      points: row.points,
+      reason: row.reason,
+      partner_id: row.partner_id,
+      partner_name: row.partner_name || null,
+      created_at: row.created_at
+    }));
+
+    const totalRow = await env.DB.prepare(
+      `SELECT COALESCE(SUM(points), 0) AS total_points, COUNT(*) AS entry_count FROM points_ledger`
+    ).first();
+
+    return json({
+      ok: true,
+      entries,
+      total_points: totalRow?.total_points ?? 0,
+      entry_count: totalRow?.entry_count ?? 0
+    });
+  }
+
+  if (action === 'counts') {
+    const [claimsRow, partnersRow, itemsRow, donationsRow] = await Promise.all([
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM claims WHERE status IN ('pendente', 'em_analise')`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM partners WHERE status = 'pending'`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM items WHERE status = 'Entrega pendente' AND deleted_at IS NULL`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM donations_intent`
+      ).first()
+    ]);
+    return json({
+      ok: true,
+      claims: claimsRow?.n ?? 0,
+      partners: partnersRow?.n ?? 0,
+      items: itemsRow?.n ?? 0,
+      donations: donationsRow?.n ?? 0
+    });
+  }
+
+  if (action === 'logout') {
+    if (env.CATALOG && session) {
+      await env.CATALOG.delete(`admin_sess:${session}`);
+    }
+    return json({ ok: true });
+  }
+
+  return error('Acção desconhecida');
+}
+
+// ---------- Public donation intent (no payment data) ----------
+async function handleDonationIntent(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+  const public_code = String(body.public_code || '').trim().toUpperCase() || null;
+  const contact = String(body.contact || '').trim() || null;
+  const amount_note = String(body.amount_note || '').trim() || null;
+  let item_id = null;
+  if (public_code) {
+    const item = await env.DB.prepare(
+      `SELECT id FROM items WHERE public_code = ? AND deleted_at IS NULL`
+    ).bind(public_code).first();
+    item_id = item?.id || null;
+  }
+  const id = generateId();
+  await env.DB.prepare(`
+    INSERT INTO donations_intent (id, item_id, public_code, contact, amount_note)
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(id, item_id, public_code, contact, amount_note).run();
+
+  return json({
+    ok: true,
+    message: 'Obrigado. A sua intenção de apoio foi registada.',
+    donation_url: DONATION_EXTERNAL_URL,
+    iban_hint: DONATION_IBAN_HINT
+  });
+}
+
+// ---------- Cloudinary signed upload (browser → Worker for signature → Cloudinary) ----------
+async function sha1Hex(message) {
+  const data = new TextEncoder().encode(message);
+  const hash = await crypto.subtle.digest('SHA-1', data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Build Cloudinary upload signature.
+ * Params to sign (sorted, joined with &, secret appended, SHA-1 hex).
+ * Never include: file, cloud_name, resource_type, api_key.
+ */
+async function signCloudinaryParams(params, apiSecret) {
+  const keys = Object.keys(params).sort();
+  const toSign = keys.map((k) => `${k}=${params[k]}`).join('&') + apiSecret;
+  return sha1Hex(toSign);
+}
+
+/**
+ * POST /cloudinary/sign
+ * Public endpoint: returns a short-lived signature so the browser can upload
+ * directly to Cloudinary without the API secret.
+ */
+async function handleCloudinarySign(request, env) {
+  const secret = env.CLOUDINARY_API_SECRET;
+  if (!secret) {
+    return error('Upload de fotografias temporariamente indisponível', 503);
+  }
+
+  // Optional body is ignored for now; fixed safe defaults only.
+  // (Keeps the signed param set predictable and small.)
+  if (request.method === 'POST' && request.headers.get('Content-Type')?.includes('application/json')) {
+    try {
+      await request.json();
+    } catch {
+      /* empty body is fine */
+    }
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const paramsToSign = {
+    folder: CLOUDINARY_FOLDER,
+    timestamp: String(timestamp)
+  };
+
+  const signature = await signCloudinaryParams(paramsToSign, secret);
+
+  return json({
+    ok: true,
+    cloud_name: CLOUDINARY_CLOUD_NAME,
+    api_key: CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder: CLOUDINARY_FOLDER,
+    expires_in: CLOUDINARY_SIGN_TTL
+  });
+}
+
+// ---------- Scheduled purge (soft-deleted items older than 30 days) ----------
+async function purgeDeletedItems(env) {
+  const old = await env.DB.prepare(`
+    SELECT id FROM items
+    WHERE deleted_at IS NOT NULL
+      AND deleted_at < datetime('now', '-30 days')
+    LIMIT 500
+  `).all();
+  const ids = (old.results || []).map((r) => r.id);
+  if (!ids.length) {
+    console.log('purgeDeletedItems: nothing to purge');
+    return { purged_items: 0, purged_claims: 0 };
+  }
+
+  let purgedClaims = 0;
+  for (const id of ids) {
+    const claimsRes = await env.DB.prepare(`DELETE FROM claims WHERE item_id = ?`).bind(id).run();
+    purgedClaims += claimsRes.meta?.changes || 0;
+    await env.DB.prepare(`DELETE FROM items WHERE id = ?`).bind(id).run();
+  }
+  console.log(`purgeDeletedItems: items=${ids.length} claims=${purgedClaims}`);
+  return { purged_items: ids.length, purged_claims: purgedClaims };
+}
+
+// ---------- Main ----------
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/$/, '') || '/';
+
+    try {
+      if (path === '/catalog' && request.method === 'GET') {
+        const catalog = await getCatalog(env);
+        return json(catalog);
+      }
+
+      if (path === '/submit' && request.method === 'POST') {
+        return await handleSubmit(request, env);
+      }
+
+      if (path === '/items/public' && request.method === 'GET') {
+        return await handlePublicItems(url, env);
+      }
+
+      if (path === '/claim' && request.method === 'POST') {
+        return await handleClaim(request, env);
+      }
+
+      if (path === '/partner/data' && request.method === 'POST') {
+        return await handlePartner(request, env);
+      }
+
+      if (path === '/partner/register' && request.method === 'POST') {
+        return await handlePartnerRegister(request, env);
+      }
+
+      if (path === '/admin/data' && request.method === 'POST') {
+        return await handleAdmin(request, env);
+      }
+
+      if (path === '/cloudinary/sign' && request.method === 'POST') {
+        return await handleCloudinarySign(request, env);
+      }
+
+      if (path === '/donation-intent' && request.method === 'POST') {
+        return await handleDonationIntent(request, env);
+      }
+
+      return error('Not found', 404);
+    } catch (err) {
+      console.error(err);
+      return error(err.message || 'Erro interno do servidor', 500);
+    }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil((async () => {
+      await purgeDeletedItems(env);
+      // Auto-release expired holds
+      try {
+        const res = await env.DB.prepare(`
+          UPDATE items
+          SET hold_until = NULL, updated_at = datetime('now')
+          WHERE hold_until IS NOT NULL
+            AND hold_until < datetime('now')
+            AND deleted_at IS NULL
+        `).run();
+        console.log('autoReleaseHolds: changes=', res.meta?.changes || 0);
+      } catch (e) {
+        console.error('autoReleaseHolds failed', e);
+      }
+    })());
+  }
+};

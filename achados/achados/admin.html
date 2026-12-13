@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <nav class="main-nav" style="display:flex;">
+        <a href="index.html">← Site público</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login -->
+    <div id="loginView" class="partner-login">
+      <div class="form-card">
+        <h1 style="font-size:1.3rem;font-weight:800;margin-bottom:0.5rem;text-align:center;">Admin Achados AO</h1>
+        <p style="text-align:center;color:var(--color-gray-500);font-size:0.9rem;margin-bottom:1.25rem;">
+          Área restrita. Introduza a password de administração.
+        </p>
+        <form id="adminLoginForm">
+          <div class="form-group">
+            <label for="password">Password</label>
+            <div class="password-field">
+              <input type="password" id="password" class="form-control" required autocomplete="current-password" />
+              <button type="button" class="password-toggle" data-target="password" aria-label="Mostrar password" title="Mostrar / ocultar">Mostrar</button>
+            </div>
+          </div>
+          <div id="loginMessage"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Entrar</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Dashboard: left sidebar + main content -->
+    <div id="dashboardView" class="admin-shell" style="display:none;">
+      <aside class="admin-sidebar" id="adminSidebar">
+        <div class="admin-sidebar-head">
+          <strong class="admin-sidebar-title">Painel Admin</strong>
+          <span class="admin-sidebar-sub">sessão 8h</span>
+        </div>
+        <nav class="admin-nav" id="adminTabs">
+          <button type="button" class="admin-nav-item active" data-tab="items" title="Itens">
+            <span class="admin-nav-icon" aria-hidden="true">📦</span>
+            <span class="admin-nav-label">Itens</span>
+            <span class="nav-badge" data-badge="items" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="claims" title="Reclamações">
+            <span class="admin-nav-icon" aria-hidden="true">📋</span>
+            <span class="admin-nav-label">Reclamações</span>
+            <span class="nav-badge" data-badge="claims" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="partners" title="Parceiros">
+            <span class="admin-nav-icon" aria-hidden="true">🤝</span>
+            <span class="admin-nav-label">Parceiros</span>
+            <span class="nav-badge" data-badge="partners" hidden></span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="points" title="Pontos">
+            <span class="admin-nav-icon" aria-hidden="true">⭐</span>
+            <span class="admin-nav-label">Pontos</span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="donations" title="Doações">
+            <span class="admin-nav-icon" aria-hidden="true">💚</span>
+            <span class="admin-nav-label">Doações</span>
+            <span class="nav-badge" data-badge="donations" hidden></span>
+          </button>
+        </nav>
+        <div class="admin-sidebar-foot">
+          <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
+        </div>
+      </aside>
+
+      <div class="admin-main">
+        <div id="tabItems">
+          <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;margin-bottom:1rem;">
+            <div class="form-group" style="max-width:280px;margin-bottom:0;">
+              <label for="statusFilter">Filtrar por estado</label>
+              <select id="statusFilter" class="form-control">
+                <option value="">Todos</option>
+                <option>Entrega pendente</option>
+                <option>Recebido no posto</option>
+                <option>Em validação</option>
+                <option>Devolvido</option>
+                <option>Encerrado</option>
+              </select>
+            </div>
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.9rem;cursor:pointer;padding-bottom:0.35rem;">
+              <input type="checkbox" id="includeDeleted" />
+              Incluir eliminados
+            </label>
+          </div>
+          <div id="itemsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+
+        <div id="tabClaims" style="display:none;">
+          <div class="form-group" style="max-width:280px;margin-bottom:1rem;">
+            <label for="claimStatusFilter">Filtrar reclamações</label>
+            <select id="claimStatusFilter" class="form-control">
+              <option value="">Todas</option>
+              <option value="pendente">pendente</option>
+              <option value="em_analise">em_analise</option>
+              <option value="aceite">aceite</option>
+              <option value="rejeitado">rejeitado</option>
+            </select>
+          </div>
+          <div id="claimsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+
+        <div id="tabPartners" style="display:none;">
+          <div id="partnersList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+
+        <div id="tabPoints" style="display:none;">
+          <p id="pointsSummary" style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;"></p>
+          <div id="pointsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+
+        <div id="tabDonations" style="display:none;">
+          <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;">
+            Intenções de apoio ao projecto (sem dados de pagamento). Link externo para doação real.
+          </p>
+          <div id="donationsList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · Admin</p>
+  </footer>
+
+  <!-- Modal (reuse pattern) -->
+  <div id="appModal" class="modal-overlay" hidden aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle" class="modal-title">Confirmar</h2>
+      <p id="modalBody" class="modal-body"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modalCancel">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="modalConfirm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/admin.js"></script>
+
+  <script>
+    (function () {
+      document.querySelectorAll('.password-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var input = document.getElementById(btn.getAttribute('data-target'));
+          if (!input) return;
+          var show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          btn.textContent = show ? 'Ocultar' : 'Mostrar';
+          btn.setAttribute('aria-label', show ? 'Ocultar password' : 'Mostrar password');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
