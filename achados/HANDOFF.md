@@ -1,7 +1,7 @@
 # HANDOFF – Achados AO (Perdidos e Achados)
 
-**Last updated:** 2026-12-05  
-**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05): code + remote D1 partner columns + Worker deploy + static redeploy + owner confirmation. Remaining Phase 4 items are product decisions only.
+**Last updated:** 2026-12-13  
+**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05). **KV fully removed** (2026-12-13): admin sessions + partner reg rate limits + catalog all use D1 only. Remaining Phase 4 items are product decisions only.
 
 This file exists so another AI (or human) can pick up exactly where the previous session stopped, without losing context.
 
@@ -15,13 +15,13 @@ Language: Portuguese (Angola). Primary market: Angola / Portuguese-speaking Afri
 
 **Current live stack (Phase 1–3 + partner registration, working):**
 - Static site: pure HTML/CSS/JS (no framework, no hydration)
-- Cloudflare Pages (static) + Cloudflare Worker + D1 + KV
+- Cloudflare Pages (static) + Cloudflare Worker + D1 only (KV removed 2026-12-13)
 - Signed Cloudinary photo uploads (secret never leaves Worker)
 - Partner area (token auth, hashed) + **public self-registration** (`parceiro-registo.html` → pending → admin approve/reject)
-- Admin panel (password + 8 h KV session); partners tab approve/reject + one-time token
+- Admin panel (password + session until logout in D1); partners tab approve/reject + one-time token
 - Active partners can self-rotate token (`rotate_token`)
 - Claims flow + points ledger (10 pts to finder on partner `confirm_receipt`)
-- Soft-delete + daily 30-day purge cron
+- Soft-delete + daily 30-day purge cron; rate_limits cleanup in same cron
 - Categories **crianca** / **pessoa** with `private_data_json` (server-side privacy)
 - 7-day hold (`hold_until`) on claim accept; release by partner, admin, or cron
 - Donation intent (`POST /donation-intent`) + external link; admin Doações tab
@@ -84,7 +84,7 @@ From the clarifying questions, the owner answered:
 5. **Map:** **No map** work in this increment. Keep current list of partners/points.
 
 Additional confirmed constraints:
-- Stay 100% on current stack (Vanilla HTML/CSS/JS + Cloudflare Pages + Worker + D1 + KV). No Astro/Next/Remix, no Node-only APIs.
+- Stay 100% on current stack (Vanilla HTML/CSS/JS + Cloudflare Pages + Worker + D1). No Astro/Next/Remix, no Node-only APIs.
 - Real payment gateway out of scope.
 - Government/ONG branding is messaging only for now.
 - Demo tokens and existing partners stay.
@@ -94,7 +94,7 @@ Additional confirmed constraints:
 ## 4. Full Implementation Plan (ready for approval)
 
 **Project type:** Static Website + Partner/Admin panels  
-**Stack (unchanged):** Vanilla HTML/CSS/JS · Cloudflare Pages · Worker · D1 · KV · Cloudinary signed uploads  
+**Stack (unchanged except KV removed):** Vanilla HTML/CSS/JS · Cloudflare Pages · Worker · D1 · Cloudinary signed uploads  
 **Rules:** Minimal diffs only · Additive schema · Existing document flow must keep working · Secrets stay in Worker · Explicit UI states (loading / empty / error)
 
 ### 4.1 Data model (additive only)
@@ -267,13 +267,15 @@ achados/
 - Points awarded only on partner `confirm_receipt` (10 pts).
 - Soft-delete + daily purge of items deleted > 30 days.
 - Partner tokens hashed (`sha256:`); plain tokens upgraded on first use.
-- Admin session: 8 h in KV.
+- Admin session: infinite until logout (D1 `admin_sessions`).
+- Partner reg rate limit: 3 / IP / 24 h (D1 `rate_limits`).
+- Catalog: always built from D1 (no KV cache).
 - 7-day hold on accepted claims; gated `Devolvido` until release.
 - Donation intent logging + external placeholder link.
 
 **Cloudflare resources (live):**
 - D1: `achados-db` — id `0c068221-efc5-419f-bb5b-cdae3f058916` (in wrangler.toml)
-- KV: `CATALOG` — id `912151a07a2f4480a2587c4eb9b732c4` (in wrangler.toml)
+- KV: removed from code and `wrangler.toml` (namespace `912151a07a2f4480a2587c4eb9b732c4` can be deleted in dashboard)
 - Secrets **set** (2026-12-05): `ADMIN_PASSWORD`, `CLOUDINARY_API_SECRET`
 - Worker: `https://achados-api.dioboss15.workers.dev`
 

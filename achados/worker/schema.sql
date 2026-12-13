@@ -128,3 +128,19 @@ ALTER TABLE partners ADD COLUMN application_note TEXT;
 ALTER TABLE partners ADD COLUMN admin_note TEXT;
 ALTER TABLE partners ADD COLUMN applied_at TEXT;
 CREATE INDEX IF NOT EXISTS idx_partners_status ON partners(status);
+
+-- ============================================================
+-- KV → D1: admin sessions (infinite until logout) + rate limits
+-- Safe to re-run (CREATE IF NOT EXISTS)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  session_id TEXT PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  window_start TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);

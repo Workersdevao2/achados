@@ -10,8 +10,7 @@
  *   - CLOUDINARY_API_SECRET (required for signed photo uploads)
  *
  * Bindings (wrangler.toml):
- *   - DB          → D1 database
- *   - CATALOG     → KV namespace
+ *   - DB → D1 database (sessions, rate limits, catalog all in D1)
  */
 
 const CORS = {
@@ -43,9 +42,9 @@ const PARTNER_TYPES = [
   'esquadra', 'bombeiros', 'admin', 'hospital', 'uni', 'centro',
   'loja', 'multicaixa', 'igreja', 'other'
 ];
-/** Max partner registration attempts per IP per 24h (KV) */
+/** Max partner registration attempts per IP per 24h (D1 rate_limits) */
 const PARTNER_REG_MAX_PER_DAY = 3;
-const PARTNER_REG_RATE_TTL = 86400;
+const PARTNER_REG_WINDOW_HOURS = 24;
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -138,15 +137,8 @@ function parseJsonArray(str) {
   }
 }
 
-// ---------- Catalog (KV or fallback) ----------
+// ---------- Catalog (D1 only) ----------
 async function getCatalog(env) {
-  try {
-    if (env.CATALOG) {
-      const raw = await env.CATALOG.get('catalog');
-      if (raw) return JSON.parse(raw);
-    }
-  } catch (_) {}
-
   let partners = [];
   try {
     const { results } = await env.DB.prepare(
@@ -481,17 +473,36 @@ async function handlePartnerRegister(request, env) {
     return error('Tipo de posto inválido.');
   }
 
-  // Rate limit by IP via KV
+  // Rate limit by IP via D1 (24h window)
   const ip = clientIp(request);
-  if (env.CATALOG && ip !== 'unknown') {
-    const key = `rate:partner_reg:${ip}`;
+  if (ip !== 'unknown') {
+    const key = `partner_reg:${ip}`;
     try {
-      const raw = await env.CATALOG.get(key);
-      const count = raw ? parseInt(raw, 10) || 0 : 0;
-      if (count >= PARTNER_REG_MAX_PER_DAY) {
-        return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
+      const row = await env.DB.prepare(
+        `SELECT count, window_start FROM rate_limits WHERE key = ?`
+      ).bind(key).first();
+
+      const now = new Date();
+      let count = 0;
+      let windowStart = now.toISOString();
+
+      if (row) {
+        const start = new Date(row.window_start);
+        const hours = (now - start) / (1000 * 60 * 60);
+        if (hours < PARTNER_REG_WINDOW_HOURS) {
+          count = row.count || 0;
+          windowStart = row.window_start;
+          if (count >= PARTNER_REG_MAX_PER_DAY) {
+            return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
+          }
+        }
+        // else: window expired → reset
       }
-      await env.CATALOG.put(key, String(count + 1), { expirationTtl: PARTNER_REG_RATE_TTL });
+
+      await env.DB.prepare(
+        `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET count = ?, window_start = ?`
+      ).bind(key, count + 1, windowStart, count + 1, windowStart).run();
     } catch (e) {
       console.error('partner reg rate limit failed', e);
     }
@@ -849,18 +860,26 @@ async function handleAdmin(request, env) {
     if (!ok) return error('Password incorrecta', 401);
 
     const sessionId = crypto.randomUUID();
-    if (env.CATALOG) {
-      await env.CATALOG.put(`admin_sess:${sessionId}`, '1', { expirationTtl: 28800 });
+    try {
+      await env.DB.prepare(
+        `INSERT INTO admin_sessions (session_id) VALUES (?)`
+      ).bind(sessionId).run();
+    } catch (e) {
+      console.error('admin session insert failed', e);
+      return error('Não foi possível criar sessão', 500);
     }
     return json({ ok: true, session: sessionId });
   }
 
   if (!session) return error('Sessão em falta', 401);
-  if (env.CATALOG) {
-    const valid = await env.CATALOG.get(`admin_sess:${session}`);
-    if (!valid) return error('Sessão inválida ou expirada', 401);
-  } else {
-    return error('KV CATALOG em falta para sessões admin', 503);
+  try {
+    const row = await env.DB.prepare(
+      `SELECT session_id FROM admin_sessions WHERE session_id = ?`
+    ).bind(session).first();
+    if (!row) return error('Sessão inválida', 401);
+  } catch (e) {
+    console.error('admin session check failed', e);
+    return error('Erro ao validar sessão', 500);
   }
 
   if (action === 'list_partners') {
@@ -1212,8 +1231,14 @@ async function handleAdmin(request, env) {
   }
 
   if (action === 'logout') {
-    if (env.CATALOG && session) {
-      await env.CATALOG.delete(`admin_sess:${session}`);
+    if (session) {
+      try {
+        await env.DB.prepare(
+          `DELETE FROM admin_sessions WHERE session_id = ?`
+        ).bind(session).run();
+      } catch (e) {
+        console.error('admin logout failed', e);
+      }
     }
     return json({ ok: true });
   }
@@ -1405,6 +1430,16 @@ export default {
         console.log('autoReleaseHolds: changes=', res.meta?.changes || 0);
       } catch (e) {
         console.error('autoReleaseHolds failed', e);
+      }
+      // Clean rate_limits older than 48h (window is 24h; keep a buffer)
+      try {
+        const res = await env.DB.prepare(`
+          DELETE FROM rate_limits
+          WHERE window_start < datetime('now', '-48 hours')
+        `).run();
+        console.log('purgeRateLimits: changes=', res.meta?.changes || 0);
+      } catch (e) {
+        console.error('purgeRateLimits failed', e);
       }
     })());
   }

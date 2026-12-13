@@ -2,16 +2,16 @@
 
 Plataforma angolana de perdidos e achados (documentos e bens).
 
-**Phase 1–3 + partner self-registration (live as of 2026-12-05)** – Site estático + Cloudflare Worker + D1 + KV. Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados, **candidatura pública a postos parceiros** (pending → admin aprova/rejeita).  
+**Phase 1–3 + partner self-registration (live as of 2026-12-05)** – Site estático + Cloudflare Worker + D1 only (KV removed). Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados, **candidatura pública a postos parceiros** (pending → admin aprova/rejeita).  
 API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log and Phase 4 candidates.
 
 ## O que está implementado
 
 - Site estático (HTML/CSS/JS), sem framework
-- Cloudflare Worker + D1 + KV
+- Cloudflare Worker + D1 (sem KV)
 - Área de parceiros (autenticação por token)
 - **Registo público de postos** (`parceiro-registo.html`) → `pending` → admin aprova (token uma vez) ou rejeita (`suspended`); parceiro activo pode rodar o próprio token
-- Painel admin (password + sessão KV de 8 h)
+- Painel admin (password + sessão D1 até logout)
 - Claims (pedidos de devolução)
 - Pontos atribuídos na confirmação de recepção pelo parceiro
 - Soft-delete de itens + purge diário (cron) de itens eliminados há mais de 30 dias
@@ -27,9 +27,9 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 
 ## Quick start (recursos Cloudflare já existentes)
 
-1. Confirmar os IDs de D1 e KV em `worker/wrangler.toml`.
+1. Confirmar o ID de D1 em `worker/wrangler.toml`.
 2. `cd worker && npx wrangler d1 execute achados-db --remote --file=./schema.sql`  
-   Em D1 já migrado, `ALTER` de colunas existentes falha com *duplicate column* e pode interromper o ficheiro — nesse caso corra só os `ALTER` em falta (ex.: colunas de registo de parceiros) com `--command=...`.
+   Em D1 já migrado, `ALTER` de colunas existentes falha com *duplicate column* e pode interromper o ficheiro — nesse caso corra só os `CREATE TABLE` novos (`admin_sessions`, `rate_limits`) ou os `ALTER` em falta com `--command=...`.
 3. `npx wrangler secret put ADMIN_PASSWORD` ← obrigatório para o painel admin
 4. `npx wrangler secret put CLOUDINARY_API_SECRET` ← obrigatório para uploads de fotos
 5. `npx wrangler deploy`
@@ -52,14 +52,14 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 1. Público: `parceiro-registo.html` → `POST /partner/register` (status `pending`, sem token; não entra no catálogo).
 2. Admin (separador Parceiros): **Aprovar** gera token (mostrar uma vez; partilhar ex. via WhatsApp) ou **Rejeitar** → `suspended` + nota opcional.
 3. Parceiro activo: botão **Rodar o meu token** na área parceiro (o token antigo deixa de funcionar).
-4. Anti-spam: honeypot + limite 3 pedidos / IP / 24 h (KV).
-5. D1: colunas `contact_name`, `application_note`, `admin_note`, `applied_at` (já aplicadas no remoto em 2026-12-05).
+4. Anti-spam: honeypot + limite 3 pedidos / IP / 24 h (D1 `rate_limits`).
+5. D1: colunas `contact_name`, `application_note`, `admin_note`, `applied_at` (já aplicadas no remoto em 2026-12-05); tabelas `admin_sessions` e `rate_limits` (migração KV → D1).
 
 ## Admin
 
 - URL: `/admin.html` (ou `/admin` se o host fizer rewrite)
 - Password: o valor definido com `wrangler secret put ADMIN_PASSWORD`
-- Sessão: 8 horas (KV)
+- Sessão: até logout (D1 `admin_sessions`)
 
 ## Rotas da API (Worker)
 
