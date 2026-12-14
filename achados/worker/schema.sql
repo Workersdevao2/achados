@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS items (
   description_public TEXT NOT NULL,
   zone TEXT,
   municipio TEXT,
+  modelo TEXT,
+  deixei TEXT,
   provincia TEXT DEFAULT 'Luanda',
   found_date_approx TEXT,
   photo_urls_json TEXT DEFAULT '[]',
@@ -144,3 +146,10 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
+
+-- ============================================================
+-- Modelo + Onde deixei (searchable public fields)
+-- Run once on existing D1. Ignore "duplicate column" errors.
+-- ============================================================
+ALTER TABLE items ADD COLUMN modelo TEXT;
+ALTER TABLE items ADD COLUMN deixei TEXT;

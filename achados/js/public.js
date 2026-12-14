@@ -125,6 +125,8 @@ const AchadosPublic = {
         description_public: form.description_public.value.trim(),
         zone: form.zone.value.trim(),
         municipio: form.municipio.value.trim(),
+        modelo: (form.modelo?.value || '').trim(),
+        deixei: (form.deixei?.value || '').trim(),
         provincia: form.provincia.value.trim() || 'Luanda',
         found_date_approx: form.found_date_approx.value,
         partner_id: form.partner_id.value,
@@ -234,6 +236,9 @@ const AchadosPublic = {
     if (params.get('q')) document.getElementById('q').value = params.get('q');
     if (params.get('category')) document.getElementById('category').value = params.get('category');
     if (params.get('municipio')) document.getElementById('municipio').value = params.get('municipio');
+    if (params.get('descricao')) document.getElementById('descricao').value = params.get('descricao');
+    if (params.get('modelo')) document.getElementById('modelo').value = params.get('modelo');
+    if (params.get('deixei')) document.getElementById('deixei').value = params.get('deixei');
 
     const form = document.getElementById('searchForm');
     form.addEventListener('submit', (e) => {
@@ -242,7 +247,8 @@ const AchadosPublic = {
     });
 
     // Auto-search if any param present
-    if (params.get('q') || params.get('category') || params.get('municipio')) {
+    if (params.get('q') || params.get('category') || params.get('municipio') ||
+        params.get('descricao') || params.get('modelo') || params.get('deixei')) {
       this.doSearch();
     }
   },
@@ -254,12 +260,20 @@ const AchadosPublic = {
     const q = document.getElementById('q').value.trim();
     const category = document.getElementById('category').value;
     const municipio = document.getElementById('municipio').value.trim();
+    const descricao = document.getElementById('descricao')?.value.trim() || '';
+    const modelo = document.getElementById('modelo')?.value.trim() || '';
+    const deixei = document.getElementById('deixei')?.value.trim() || '';
 
     try {
-      const url = new URL(`${API_BASE}/submit`);
-      // We use a GET-style search via query on a dedicated path later; for Phase 1 we POST a search action or use /catalog + client filter.
-      // Better: call a search endpoint. For now the Worker will expose GET /items/public
-      const res = await fetch(`${API_BASE}/items/public?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&municipio=${encodeURIComponent(municipio)}`);
+      const qs = new URLSearchParams({
+        q,
+        category,
+        municipio,
+        descricao,
+        modelo,
+        deixei
+      });
+      const res = await fetch(`${API_BASE}/items/public?${qs.toString()}`);
       let items = [];
       if (res.ok) {
         const data = await res.json();
@@ -293,6 +307,8 @@ const AchadosPublic = {
               </div>
               <div class="meta">
                 <span>📍 ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
+                ${it.modelo ? `<span>📱 ${escapeHtml(it.modelo)}</span>` : ''}
+                ${it.deixei ? `<span>📌 ${escapeHtml(it.deixei)}</span>` : ''}
                 <span>📅 ${escapeHtml(it.found_date_approx || '')}</span>
                 ${it.partner_name ? `<span>🏛️ ${escapeHtml(it.partner_name)}</span>` : ''}
                 <span>🔖 <code>${escapeHtml(it.public_code || '')}</code></span>

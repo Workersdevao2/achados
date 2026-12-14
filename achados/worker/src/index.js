@@ -183,6 +183,8 @@ async function handleSubmit(request, env) {
     description_public,
     zone,
     municipio,
+    modelo = '',
+    deixei = '',
     provincia = 'Luanda',
     found_date_approx,
     partner_id,
@@ -237,12 +239,13 @@ async function handleSubmit(request, env) {
 
   await env.DB.prepare(`
     INSERT INTO items (
-      id, public_code, category, description_public, zone, municipio, provincia,
+      id, public_code, category, description_public, zone, municipio, modelo, deixei, provincia,
       found_date_approx, photo_urls_json, status, partner_id, finder_contact,
       validation_questions_json, private_data_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?, ?)
   `).bind(
     id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
+    (modelo || '').trim() || null, (deixei || '').trim() || null,
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
     partner_id, finder_contact.trim(), JSON.stringify(questions),
     JSON.stringify(privatePayload)
@@ -263,10 +266,13 @@ async function handlePublicItems(url, env) {
   const q = (url.searchParams.get('q') || '').trim().toLowerCase();
   const category = url.searchParams.get('category') || '';
   const municipio = (url.searchParams.get('municipio') || '').trim().toLowerCase();
+  const descricao = (url.searchParams.get('descricao') || '').trim().toLowerCase();
+  const modelo = (url.searchParams.get('modelo') || '').trim().toLowerCase();
+  const deixei = (url.searchParams.get('deixei') || '').trim().toLowerCase();
 
   let sql = `
     SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
-           i.provincia, i.found_date_approx, i.status, i.photo_urls_json,
+           i.modelo, i.deixei, i.provincia, i.found_date_approx, i.status, i.photo_urls_json,
            i.validation_questions_json, i.private_data_json, i.hold_until,
            p.name AS partner_name
     FROM items i
@@ -284,16 +290,29 @@ async function handlePublicItems(url, env) {
     sql += ` AND lower(i.municipio) LIKE ?`;
     params.push('%' + municipio + '%');
   }
+  if (descricao) {
+    sql += ` AND lower(i.description_public) LIKE ?`;
+    params.push('%' + descricao + '%');
+  }
+  if (modelo) {
+    sql += ` AND lower(COALESCE(i.modelo, '')) LIKE ?`;
+    params.push('%' + modelo + '%');
+  }
+  if (deixei) {
+    sql += ` AND lower(COALESCE(i.deixei, '')) LIKE ?`;
+    params.push('%' + deixei + '%');
+  }
   if (q) {
     // Search public description/zone OR (for people) first_name / nickname inside private JSON
     sql += ` AND (
       lower(i.description_public) LIKE ? OR lower(i.zone) LIKE ? OR lower(i.public_code) LIKE ?
+      OR lower(COALESCE(i.modelo, '')) LIKE ? OR lower(COALESCE(i.deixei, '')) LIKE ?
       OR lower(COALESCE(json_extract(i.private_data_json, '$.first_name'), '')) LIKE ?
       OR lower(COALESCE(json_extract(i.private_data_json, '$.nickname'), '')) LIKE ?
       OR lower(COALESCE(json_extract(i.private_data_json, '$.last_name'), '')) LIKE ?
     )`;
     const like = '%' + q + '%';
-    params.push(like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like, like);
   }
 
   sql += ` ORDER BY
@@ -328,6 +347,8 @@ async function handlePublicItems(url, env) {
       category: row.category,
       zone: row.zone,
       municipio: row.municipio,
+      modelo: row.modelo || null,
+      deixei: row.deixei || null,
       provincia: row.provincia,
       found_date_approx: row.found_date_approx,
       status: row.status,
