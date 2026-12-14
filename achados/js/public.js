@@ -86,11 +86,64 @@ const AchadosPublic = {
     const dateInput = document.getElementById('found_date_approx');
     if (dateInput) dateInput.valueAsDate = new Date();
 
-    // Toggle people-specific fields
+    // Toggle people vs object fields and copy
     const peopleBlock = document.getElementById('peopleFields');
+    const objectOnly = document.getElementById('objectOnlyFields');
+    const pageTitle = document.getElementById('foundPageTitle');
+    const pageIntro = document.getElementById('foundPageIntro');
+    const descInput = document.getElementById('description_public');
+    const descHint = document.getElementById('descriptionHint');
+    const partnerHint = document.getElementById('partnerHint');
+    const photoHint = document.getElementById('photoHint');
+    const vqHint = document.getElementById('vqHint');
+    const vq1 = document.getElementById('vq1');
+    const vq2 = document.getElementById('vq2');
+    const vq3 = document.getElementById('vq3');
+
+    const COPY = {
+      object: {
+        title: 'Encontrei um objecto',
+        intro: 'Registe apenas o necessário. Nunca coloque números de documentos, nomes completos ou fotografias legíveis de BI/cartões.',
+        descPlaceholder: 'Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha...',
+        descHint: 'Não escreva números de documentos, nomes ou dados sensíveis.',
+        partnerHint: 'É para este local que deve entregar o objecto físico.',
+        photoHint: 'Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.',
+        vqHint: 'Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas. O posto pode alterá-las ao receber o objecto.',
+        vq1: 'Ex: Qual a cor da capa?',
+        vq2: 'Ex: Últimos 4 dígitos do número?',
+        vq3: 'Ex: O que estava dentro?'
+      },
+      people: {
+        title: 'Encontrei uma pessoa / criança',
+        intro: 'Registe só o essencial. Dados sensíveis ficam privados; a pesquisa mostra informação limitada.',
+        descPlaceholder: 'Ex: Rapaz ~6 anos, camisola vermelha, calções azuis, cabelo curto...',
+        descHint: 'Descreva aspeto e roupa. Não escreva nomes completos nem contactos aqui.',
+        partnerHint: 'Local onde a pessoa / criança deve ser encaminhada ou entregue.',
+        photoHint: 'Evite rostos identificáveis quando possível. Preferir descrição por escrito.',
+        vqHint: 'Até 3 perguntas opcionais que só a família deve saber. Não são públicas.',
+        vq1: 'Ex: Que roupa vestia?',
+        vq2: 'Ex: Nome de um familiar próximo?',
+        vq3: 'Ex: Tem algum sinal particular?'
+      }
+    };
+
     const togglePeopleFields = () => {
       const isPeople = catSelect.value === 'crianca' || catSelect.value === 'pessoa';
+      const c = isPeople ? COPY.people : COPY.object;
+
       if (peopleBlock) peopleBlock.style.display = isPeople ? 'block' : 'none';
+      if (objectOnly) objectOnly.style.display = isPeople ? 'none' : 'block';
+
+      if (pageTitle) pageTitle.textContent = c.title;
+      if (pageIntro) pageIntro.textContent = c.intro;
+      if (descInput) descInput.placeholder = c.descPlaceholder;
+      if (descHint) descHint.textContent = c.descHint;
+      if (partnerHint) partnerHint.textContent = c.partnerHint;
+      if (photoHint) photoHint.textContent = c.photoHint;
+      if (vqHint) vqHint.textContent = c.vqHint;
+      if (vq1) vq1.placeholder = c.vq1;
+      if (vq2) vq2.placeholder = c.vq2;
+      if (vq3) vq3.placeholder = c.vq3;
     };
     catSelect.addEventListener('change', togglePeopleFields);
     togglePeopleFields();

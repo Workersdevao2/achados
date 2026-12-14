@@ -37,8 +37,8 @@
   </header>
 
   <main>
-    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Encontrei um objecto</h1>
-    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+    <h1 id="foundPageTitle" style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Encontrei um objecto</h1>
+    <p id="foundPageIntro" style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
       Registe apenas o necessário. Nunca coloque números de documentos, nomes completos ou fotografias legíveis de BI/cartões.
     </p>
 
@@ -86,23 +86,25 @@
           </div>
         </div>
 
-<div class="form-group">
+        <div class="form-group">
           <label for="description_public">Descrição pública (segura) *</label>
           <textarea id="description_public" name="description_public" class="form-control" required
             placeholder="Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha..."></textarea>
-          <p class="hint">Não escreva números de documentos, nomes ou dados sensíveis.</p>
+          <p id="descriptionHint" class="hint">Não escreva números de documentos, nomes ou dados sensíveis.</p>
         </div>
 
-        <div class="form-group">
-          <label for="modelo">Modelo</label>
-          <input type="text" id="modelo" name="modelo" class="form-control"
-            placeholder="Ex: iPhone 13, Samsung A14, carteira de couro..." />
-        </div>
+        <div id="objectOnlyFields">
+          <div class="form-group">
+            <label for="modelo">Modelo</label>
+            <input type="text" id="modelo" name="modelo" class="form-control"
+              placeholder="Ex: iPhone 13, Samsung A14, carteira de couro..." />
+          </div>
 
-        <div class="form-group">
-          <label for="deixei">Onde deixei</label>
-          <input type="text" id="deixei" name="deixei" class="form-control"
-            placeholder="Ex: esqueci no supermercado, deixei na paragem de taxi" />
+          <div class="form-group">
+            <label for="deixei">Onde deixei</label>
+            <input type="text" id="deixei" name="deixei" class="form-control"
+              placeholder="Ex: esqueci no supermercado, deixei na paragem de taxi" />
+          </div>
         </div>
 
         <div class="form-group">
@@ -130,7 +132,7 @@
           <select id="partner_id" name="partner_id" class="form-control" required>
             <option value="">Seleccione um posto...</option>
           </select>
-          <p class="hint">É para este local que deve entregar o objecto físico.</p>
+          <p id="partnerHint" class="hint">É para este local que deve entregar o objecto físico.</p>
         </div>
 
         <div class="form-group">
@@ -143,12 +145,12 @@
         <div class="form-group">
           <label for="photo">Fotografia (opcional)</label>
           <input type="file" id="photo" name="photo" class="form-control" accept="image/*" />
-          <p class="hint">Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.</p>
+          <p id="photoHint" class="hint">Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.</p>
         </div>
 
         <div class="form-group">
           <label>Perguntas de validação (privadas, opcional)</label>
-          <p class="hint" style="margin-bottom:0.5rem;">Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas. O posto pode alterá-las ao receber o objecto.</p>
+          <p id="vqHint" class="hint" style="margin-bottom:0.5rem;">Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas. O posto pode alterá-las ao receber o objecto.</p>
           <input type="text" id="vq1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Qual a cor da capa?" />
           <input type="text" id="vq2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Últimos 4 dígitos do número?" />
           <input type="text" id="vq3" class="form-control" maxlength="120" placeholder="Ex: O que estava dentro?" />
