@@ -51,14 +51,14 @@
           id="heroImgA"
         />
         <img
-          src="assets/hero-b.jpeg"
-          alt="Documentos e objectos encontrados sobre o muro da marginal de Luanda"
+          src="assets/hero-d.jpeg"
+          alt="Entrega de documento num ponto Multicaixa / agente autorizado"
           class="hero-img"
           width="1408"
           height="768"
           loading="eager"
           decoding="async"
-          id="heroImgB"
+          id="heroImgD"
         />
         <img
           src="assets/hero-c.jpeg"
@@ -69,16 +69,6 @@
           loading="eager"
           decoding="async"
           id="heroImgC"
-        />
-        <img
-          src="assets/hero-d.jpeg"
-          alt="Entrega de documento num ponto Multicaixa / agente autorizado"
-          class="hero-img"
-          width="1408"
-          height="768"
-          loading="eager"
-          decoding="async"
-          id="heroImgD"
         />
       </div>
       <div class="hero-content">
@@ -194,8 +184,8 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (window.AchadosPublic) AchadosPublic.renderHomeCategories();
 
-      // Hero crossfade: 6s hold, cycle A → B → C → D (homepage only)
-      const heroImgs = ['heroImgA', 'heroImgB', 'heroImgC', 'heroImgD']
+      // Hero crossfade: 6s hold, cycle A → D → C (homepage only)
+      const heroImgs = ['heroImgA', 'heroImgD', 'heroImgC']
         .map((id) => document.getElementById(id))
         .filter(Boolean);
       if (heroImgs.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
