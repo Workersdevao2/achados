@@ -1,4 +1,4 @@
-/* Achados AO service worker — online-first / network-first for HTML+JS.
+/* Achados AO service worker : online-first / network-first for HTML+JS.
    Goal: installed PWA always reflects the latest Cloudflare Pages deploy.
    Static assets (CSS, images, icons) may be cached briefly; navigations never.
 */

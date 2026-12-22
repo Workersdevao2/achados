@@ -94,7 +94,7 @@ const AdminApp = {
     if (tab === 'claims') this.loadClaims();
     if (tab === 'points') this.loadPoints();
     if (tab === 'donations') this.loadDonations();
-    // Mobile uses document scroll — bring filters back into view
+    // Mobile uses document scroll: bring filters back into view
     if (window.matchMedia('(max-width: 768px)').matches) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
@@ -231,7 +231,7 @@ const AdminApp = {
           : '';
         const contactInfo = adminContactBlock(it);
         const actions = isDeleted
-          ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '—'}</p>`
+          ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '-'}</p>`
           : `
               <select class="form-control" style="max-width:200px;" data-status-for="${escapeHtml(it.id)}">
                 ${opts}
@@ -252,13 +252,13 @@ const AdminApp = {
                 <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                   <code>${escapeHtml(it.public_code)}</code>
                   · ${escapeHtml(it.zone || '')}, ${escapeHtml(it.municipio || '')}
-                  · ${escapeHtml(it.partner_name || '—')}
+                  · ${escapeHtml(it.partner_name || '-')}
                 </div>
                 ${peopleInfo}
                 ${contactInfo}
                 ${holdInfo}
                 <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
-                  Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '—'}
+                  Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '-'}
                 </div>
                 ${photos}
               </div>
@@ -313,9 +313,9 @@ const AdminApp = {
         <div class="partner-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
             <div>
-              <strong>${escapeHtml(d.public_code || '—')}</strong>
+              <strong>${escapeHtml(d.public_code || '-')}</strong>
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
-                ${escapeHtml(contact || 'sem contacto')} · ${escapeHtml(d.amount_note || '—')}
+                ${escapeHtml(contact || 'sem contacto')} · ${escapeHtml(d.amount_note || '-')}
               </div>
               <div style="font-size:0.8rem;color:var(--color-gray-500);">
                 ${d.created_at ? new Date(d.created_at + 'Z').toLocaleString('pt-AO') : ''}
@@ -447,7 +447,7 @@ const AdminApp = {
               ${p.application_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Nota: ${escapeHtml(p.application_note)}</div>` : ''}
               ${p.admin_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Admin: ${escapeHtml(p.admin_note)}</div>` : ''}
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
-                Token: <code>${escapeHtml(p.token_hint || '—')}</code>
+                Token: <code>${escapeHtml(p.token_hint || '-')}</code>
                 · ${p.token_hashed ? 'hash' : (p.api_token_hash ? 'legado' : 'sem token')}
                 ${p.applied_at ? ' · pedido ' + escapeHtml(p.applied_at) : ''}
               </div>
@@ -495,7 +495,7 @@ const AdminApp = {
       });
       const token = data.token || '';
       await this.showModal({
-        title: 'Aprovado — copie o token agora',
+        title: 'Aprovado: copie o token agora',
         body: token
           ? `Envie este token ao responsável (ex.: WhatsApp). Não será mostrado outra vez:\n\n${token}`
           : 'Parceiro aprovado, mas o token não veio na resposta.',
@@ -603,12 +603,12 @@ const AdminApp = {
             <div>
               <strong>+${escapeHtml(String(e.points))} pts</strong>
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
-                <code>${escapeHtml(e.public_code || '—')}</code>
-                · contacto: <code>${escapeHtml(contact || '—')}</code>
-                · ${escapeHtml(e.partner_name || e.partner_id || '—')}
+                <code>${escapeHtml(e.public_code || '-')}</code>
+                · contacto: <code>${escapeHtml(contact || '-')}</code>
+                · ${escapeHtml(e.partner_name || e.partner_id || '-')}
               </div>
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
-                ${e.created_at ? new Date(e.created_at + 'Z').toLocaleString('pt-AO') : '—'}
+                ${e.created_at ? new Date(e.created_at + 'Z').toLocaleString('pt-AO') : '-'}
                 · ${escapeHtml(e.reason || 'confirm_receipt')}
               </div>
             </div>
@@ -814,7 +814,7 @@ const AdminApp = {
 
       list.innerHTML = claims.map((c) => {
         const pairs = (c.validation_questions || []).map((q, i) =>
-          `<div style="font-size:0.85rem;margin-top:0.25rem;"><strong>${escapeHtml(q)}</strong> → ${escapeHtml((c.answers || [])[i] || '—')}</div>`
+          `<div style="font-size:0.85rem;margin-top:0.25rem;"><strong>${escapeHtml(q)}</strong> → ${escapeHtml((c.answers || [])[i] || '-')}</div>`
         ).join('');
         const canAct = !c.archived_at && (c.status === 'pendente' || c.status === 'em_analise');
         const archived = !!c.archived_at;
@@ -825,7 +825,7 @@ const AdminApp = {
                 <strong>${escapeHtml(c.description_public || c.category)}</strong>
                 <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                   <code>${escapeHtml(c.public_code)}</code>
-                  · ${escapeHtml(c.partner_name || '—')}
+                  · ${escapeHtml(c.partner_name || '-')}
                   · Contacto: ${escapeHtml(c.claimant_contact)}
                 </div>
                 <div style="font-size:0.8rem;color:var(--color-gray-500);">Item: ${escapeHtml(c.item_status || '')}</div>

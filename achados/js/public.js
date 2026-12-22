@@ -346,7 +346,7 @@ const AchadosPublic = {
         if (publicPlaceName) parts.push(publicPlaceName);
         if (publicPlaceAddress) parts.push(publicPlaceAddress);
         if (receivedBy) parts.push('Recebido por: ' + receivedBy);
-        deixei = parts.join(' — ');
+        deixei = parts.join(' · ');
       } else if (situation === 'partner') {
         deixei = partnerId ? 'Posto parceiro seleccionado' : 'Entrega em posto parceiro';
       }
@@ -373,7 +373,7 @@ const AchadosPublic = {
         private_data
       };
 
-      // Basic client validation — partner no longer required
+      // Basic client validation: partner no longer required
       if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.finder_contact) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>`;
         btn.disabled = false;
@@ -426,12 +426,12 @@ const AchadosPublic = {
 
         const statusEl = document.getElementById('successStatus');
         const hintEl = document.getElementById('successHint');
-        if (statusEl) statusEl.textContent = data.status || '—';
+        if (statusEl) statusEl.textContent = data.status || '-';
         if (hintEl) {
           if (data.status === 'Entrega pendente') {
             hintEl.textContent = 'Guarde este código. Entregue o objecto físico no posto escolhido e mostre o código.';
           } else if (data.status === 'Sem posto parceiro') {
-            hintEl.textContent = 'Guarde este código. O objecto ficou num local público — a equipa / dono poderá usar estes detalhes.';
+            hintEl.textContent = 'Guarde este código. O objecto ficou num local público. A equipa / dono poderá usar estes detalhes.';
           } else {
             hintEl.textContent = 'Guarde este código. Quando deixar o objecto num local público ou posto, actualize a situação se possível.';
           }

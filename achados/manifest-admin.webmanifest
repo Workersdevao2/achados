@@ -2,7 +2,7 @@
   "id": "/admin",
   "name": "Achados admin",
   "short_name": "Achados admin",
-  "description": "Painel de administração Achados AO — gestão de itens, reclamações, parceiros e doações.",
+  "description": "Painel de administração Achados AO: gestão de itens, reclamações, parceiros e doações.",
   "start_url": "./admin.html",
   "scope": "./",
   "display": "standalone",

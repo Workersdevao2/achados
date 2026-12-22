@@ -238,7 +238,7 @@ async function handleSubmit(request, env) {
     if (public_place_name) parts.push(String(public_place_name).trim());
     if (public_place_address) parts.push(String(public_place_address).trim());
     if (received_by) parts.push('Recebido por: ' + String(received_by).trim());
-    deixeiValue = parts.join(' — ');
+    deixeiValue = parts.join(' · ');
   }
 
   const isPeople = PEOPLE_CATEGORIES.includes(category);
@@ -299,7 +299,7 @@ async function handleSubmit(request, env) {
       ? 'Registo criado. Entregue a informação / fotografia no posto escolhido se aplicável.'
       : 'Registo criado. Entregue o objecto físico no posto escolhido.',
     'Sem posto parceiro': 'Registo criado. Objecto em local público (sem posto parceiro).',
-    'Ainda com o encontrador': 'Registo criado. Objecto ainda consigo — deixe-o num local público quando puder.'
+    'Ainda com o encontrador': 'Registo criado. Objecto ainda consigo. Deixe-o num local público quando puder.'
   };
 
   return json({
@@ -984,7 +984,7 @@ async function handleAdmin(request, env) {
       token_hashed: isHashedToken(p.api_token_hash),
       token_hint: p.api_token_hash
         ? String(p.api_token_hash).slice(0, 12) + '…'
-        : '—'
+        : '-'
     }));
     return json({ ok: true, partners });
   }
@@ -1127,7 +1127,7 @@ async function handleAdmin(request, env) {
       `SELECT id, status, hold_until, deleted_at FROM items WHERE id = ?`
     ).bind(itemId).first();
     if (!item) return error('Item não encontrado', 404);
-    if (item.deleted_at) return error('Item eliminado — não é possível alterar o estado');
+    if (item.deleted_at) return error('Item eliminado: não é possível alterar o estado');
 
     // Block Devolvido while 7-day hold is still active (unless admin also clears hold first)
     if (newStatus === 'Devolvido' && item.hold_until) {

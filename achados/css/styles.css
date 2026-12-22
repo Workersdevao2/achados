@@ -72,7 +72,7 @@ a:hover { text-decoration: underline; }
   width: auto;
 }
 
-/* Wordmark lives in the logo image — hide duplicate text site-wide */
+/* Wordmark lives in the logo image - hide duplicate text site-wide */
 .logo-text {
   display: none;
 }
@@ -439,7 +439,7 @@ textarea.form-control {
   font-weight: 600;
 }
 
-/* Partner / admin login — centered card, no large empty band */
+/* Partner / admin login - centered card, no large empty band */
 .partner-login {
   max-width: 400px;
   width: 100%;
@@ -708,6 +708,15 @@ body.admin-open main {
   margin-bottom: 0.75rem;
 }
 
+.admin-sidebar-logo {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+}
+
 .admin-sidebar-title {
   display: block;
   font-size: 1rem;
@@ -816,12 +825,12 @@ body.admin-open main {
 .admin-tabs { display: none; }
 .admin-tab { display: none; }
 
-/* Logged-in shell: public header always hidden — navigation lives in sidebar only */
+/* Logged-in shell: public header always hidden - navigation lives in sidebar only */
 body.admin-open .site-header {
   display: none !important;
 }
 
-/* Sidebar "← Site público" — visible when logged in (header is hidden) */
+/* Sidebar "← Site público" - visible when logged in (header is hidden) */
 .admin-sidebar-public {
   display: none;
 }
@@ -911,7 +920,7 @@ body.admin-open .admin-sidebar-public:hover {
     overflow: visible;
   }
 
-  /* Full-height fixed left rail — every nav item always visible */
+  /* Full-height fixed left rail - every nav item always visible */
   .admin-sidebar {
     position: fixed;
     top: 0;
@@ -932,10 +941,19 @@ body.admin-open .admin-sidebar-public:hover {
   }
   .admin-sidebar-head {
     display: flex;
+    flex-direction: column;
+    align-items: center;
     justify-content: center;
     padding: 0.35rem 0 0.5rem;
     margin-bottom: 0.25rem;
     border-bottom: 1px solid var(--color-gray-200);
+    gap: 0.25rem;
+  }
+  .admin-sidebar-logo {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 0;
+    border-radius: 6px;
   }
   .admin-sidebar-title,
   .admin-sidebar-sub {
@@ -1056,7 +1074,7 @@ body.admin-open .admin-sidebar-public:hover {
   background: rgba(0,0,0,0.04);
 }
 
-/* —— Install app (PWA) —— */
+/* Install app (PWA) */
 .main-nav a[data-install-app] {
   font-weight: 600;
   color: var(--color-primary);

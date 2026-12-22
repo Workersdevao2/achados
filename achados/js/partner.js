@@ -220,7 +220,7 @@ const PartnerApp = {
       }
 
       list.innerHTML = items.map(it => {
-        const qs = (it.validation_questions || []).join(' · ') || '—';
+        const qs = (it.validation_questions || []).join(' · ') || '-';
         const badgeCls =
           it.status === 'Entrega pendente' ? 'badge-pendente' :
           it.status === 'Em validação' ? 'badge-validacao' :
@@ -309,7 +309,7 @@ const PartnerApp = {
 
       list.innerHTML = claims.map((c) => {
         const pairs = (c.validation_questions || []).map((q, i) =>
-          `<div style="font-size:0.85rem;margin-top:0.25rem;"><strong>${escapeHtml(q)}</strong> → ${escapeHtml((c.answers || [])[i] || '—')}</div>`
+          `<div style="font-size:0.85rem;margin-top:0.25rem;"><strong>${escapeHtml(q)}</strong> → ${escapeHtml((c.answers || [])[i] || '-')}</div>`
         ).join('');
         const canAct = c.status === 'pendente' || c.status === 'em_analise';
         return `
