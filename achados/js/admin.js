@@ -92,6 +92,13 @@ const AdminApp = {
     if (tab === 'claims') this.loadClaims();
     if (tab === 'points') this.loadPoints();
     if (tab === 'donations') this.loadDonations();
+    // Mobile uses document scroll — bring filters back into view
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      const main = document.querySelector('.admin-main');
+      if (main) main.scrollTop = 0;
+    }
   },
 
   async loadCounts() {
