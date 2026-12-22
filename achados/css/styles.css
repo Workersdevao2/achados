@@ -299,8 +299,8 @@ main {
 }
 
 .card-category .icon {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: #FEE2E2;
   color: var(--color-primary);
@@ -309,6 +309,16 @@ main {
   justify-content: center;
   font-size: 1.1rem;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.card-category .icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: block;
+  flex-shrink: 0;
+  stroke: currentColor;
+  color: var(--color-primary);
 }
 
 /* Status badges */
@@ -1150,8 +1160,8 @@ body.is-standalone .js-install-cta {
 }
 
 .card-category .icon .icon-svg {
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 1.35rem;
+  height: 1.35rem;
   color: var(--color-primary);
 }
 

@@ -2,7 +2,7 @@
    Goal: installed PWA always reflects the latest Cloudflare Pages deploy.
    Static assets (CSS, images, icons) may be cached briefly; navigations never.
 */
-const SW_VERSION = 'achados-ao-v1';
+const SW_VERSION = 'achados-ao-v2';
 const STATIC_CACHE = `static-${SW_VERSION}`;
 
 // Only cache these path prefixes as static (revisioned by filename when possible)
