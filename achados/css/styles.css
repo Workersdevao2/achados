@@ -813,75 +813,94 @@ body.admin-open main {
   }
 }
 
-/* Mobile: compact header + full-height icon rail + page scroll for content */
+/* Sidebar "← Site público" — hidden on desktop (header has the link) */
+.admin-sidebar-public {
+  display: none;
+}
+
+/* Mobile admin: drop the tall site header entirely.
+   Fixed full-height icon rail + normal document scroll for content.
+   "Site público" lives in the sidebar (←). */
 @media (max-width: 768px) {
   html.admin-open,
   body.admin-open {
     height: auto;
     max-height: none;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Shrink the large logo / "Site público" block */
+  /* Remove the space-wasting logo / Site público block */
   body.admin-open .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-  }
-  body.admin-open .header-inner {
-    padding: 0.4rem 0.65rem;
-    min-height: 44px;
-  }
-  body.admin-open .logo-img {
-    height: 28px;
-  }
-  body.admin-open .logo-text {
     display: none;
-  }
-  body.admin-open .main-nav a {
-    font-size: 0.85rem;
   }
 
   body.admin-open main {
     flex: none;
     overflow: visible;
     min-height: 0;
+    padding: 0;
   }
 
   .admin-shell {
-    flex: none;
-    align-items: stretch;
+    display: block; /* fixed sidebar + flowing main */
+    position: relative;
+    min-height: 100dvh;
     overflow: visible;
-    min-height: calc(100dvh - 44px);
   }
 
-  /* Full-height left rail */
+  /* Full-height fixed left rail — every nav item always visible */
   .admin-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
     width: 56px;
+    height: 100dvh;
+    max-height: 100dvh;
+    z-index: 40;
     padding: 0.5rem 0.25rem;
-    flex-shrink: 0;
-    position: sticky;
-    top: 44px;
-    align-self: stretch;
-    height: calc(100dvh - 44px);
-    max-height: calc(100dvh - 44px);
+    margin: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
+    border-right: 1px solid var(--color-gray-200);
+    background: var(--color-white);
   }
   .admin-sidebar-head {
-    display: none; /* labels already hidden; saves vertical space */
+    display: flex;
+    justify-content: center;
+    padding: 0.35rem 0 0.5rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--color-gray-200);
   }
   .admin-sidebar-title,
-  .admin-sidebar-sub,
+  .admin-sidebar-sub {
+    display: none;
+  }
+  .admin-sidebar-public {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--color-gray-700);
+    text-decoration: none;
+  }
+  .admin-sidebar-public:hover {
+    background: var(--color-gray-100);
+    text-decoration: none;
+  }
   .admin-nav-label {
     display: none;
   }
   .admin-nav {
     flex: 1 1 auto;
-    justify-content: flex-start;
     gap: 0.15rem;
   }
   .admin-nav-item {
@@ -909,9 +928,12 @@ body.admin-open main {
     font-size: 0.7rem;
   }
 
+  /* Content sits beside the fixed rail; scrolls with the page */
   .admin-main {
+    margin-left: 56px;
+    width: auto;
     height: auto;
-    min-height: calc(100dvh - 44px);
+    min-height: 100dvh;
     overflow: visible;
     padding: 0.75rem 0.65rem;
     padding-bottom: max(2.5rem, env(safe-area-inset-bottom, 0px) + 1.5rem);
