@@ -160,3 +160,10 @@ ALTER TABLE donations_intent ADD COLUMN handled_at TEXT;
 ALTER TABLE claims ADD COLUMN archived_at TEXT;
 CREATE INDEX IF NOT EXISTS idx_claims_archived ON claims(archived_at);
 CREATE INDEX IF NOT EXISTS idx_donations_handled ON donations_intent(handled_at);
+
+-- ============================================================
+-- Public finder / holder contacts (phone + optional WhatsApp)
+-- Run once on existing D1. Ignore "duplicate column" errors.
+-- ============================================================
+ALTER TABLE items ADD COLUMN finder_whatsapp TEXT;
+ALTER TABLE items ADD COLUMN holder_contact TEXT;

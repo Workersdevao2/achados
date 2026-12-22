@@ -218,6 +218,7 @@ const AdminApp = {
                ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
              </div>`
           : '';
+        const contactInfo = adminContactBlock(it);
         const actions = isDeleted
           ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '—'}</p>`
           : `
@@ -243,6 +244,7 @@ const AdminApp = {
                   · ${escapeHtml(it.partner_name || '—')}
                 </div>
                 ${peopleInfo}
+                ${contactInfo}
                 ${holdInfo}
                 <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
                   Criado: ${it.created_at ? new Date(it.created_at + 'Z').toLocaleString('pt-AO') : '—'}
@@ -1017,6 +1019,41 @@ function whatsappHref(contact) {
   else if (n.length === 9) n = '244' + n;
   if (n.length < 11 || n.length > 15) return null;
   return `https://wa.me/${n}`;
+}
+
+function adminCopyBtn(value) {
+  if (!value) return '';
+  const safe = escapeHtml(value).replace(/'/g, '&#39;');
+  return `<button type="button" class="btn btn-secondary" style="padding:0.15rem 0.45rem;font-size:0.7rem;margin-left:0.35rem;"
+    onclick="navigator.clipboard.writeText('${safe}').catch(()=>{})">Copiar</button>`;
+}
+
+function adminContactBlock(it) {
+  const rows = [];
+  if (it.finder_contact) {
+    const wa = whatsappHref(it.finder_whatsapp || it.finder_contact);
+    rows.push(`<div>Encontrador: <strong>${escapeHtml(it.finder_contact)}</strong>${adminCopyBtn(it.finder_contact)}
+      ${wa ? ` · <a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`);
+  }
+  if (it.finder_whatsapp && it.finder_whatsapp !== it.finder_contact) {
+    const wa = whatsappHref(it.finder_whatsapp);
+    rows.push(`<div>WhatsApp: <strong>${escapeHtml(it.finder_whatsapp)}</strong>${adminCopyBtn(it.finder_whatsapp)}
+      ${wa ? ` · <a href="${wa}" target="_blank" rel="noopener noreferrer">Abrir</a>` : ''}</div>`);
+  }
+  if (it.holder_contact) {
+    const wa = whatsappHref(it.holder_contact);
+    rows.push(`<div>Guarda (local): <strong>${escapeHtml(it.holder_contact)}</strong>${adminCopyBtn(it.holder_contact)}
+      ${wa ? ` · <a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`);
+  }
+  if (it.deixei) {
+    rows.push(`<div style="color:var(--color-gray-500);">Onde deixou: ${escapeHtml(it.deixei)}</div>`);
+  }
+  const qs = Array.isArray(it.validation_questions) ? it.validation_questions : [];
+  if (qs.length) {
+    rows.push(`<div style="color:var(--color-gray-500);">Validação: ${qs.map((q) => escapeHtml(q)).join(' · ')}</div>`);
+  }
+  if (!rows.length) return '';
+  return `<div style="font-size:0.82rem;margin-top:0.35rem;line-height:1.45;">${rows.join('')}</div>`;
 }
 
 /** Only allow https image URLs; prefer Cloudinary hosts used by this project. */

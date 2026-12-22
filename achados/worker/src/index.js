@@ -30,7 +30,12 @@ const ALLOWED_STATUSES = [
 ];
 
 const CLAIM_STATUSES = ['pendente', 'em_analise', 'aceite', 'rejeitado'];
-const CLAIMABLE_ITEM_STATUSES = ['Recebido no posto', 'Em validação'];
+const CLAIMABLE_ITEM_STATUSES = [
+  'Recebido no posto',
+  'Em validação',
+  'Sem posto parceiro',
+  'Ainda com o encontrador'
+];
 const MAX_ACTIVE_CLAIMS = 3;
 const MAX_QUESTIONS = 3;
 const POINTS_PER_CONFIRM = 10;
@@ -198,6 +203,8 @@ async function handleSubmit(request, env) {
     public_place_address = '',
     received_by = '',
     finder_contact,
+    finder_whatsapp = '',
+    holder_contact = '',
     photo_urls = [],
     validation_questions = [],
     private_data = null
@@ -206,6 +213,9 @@ async function handleSubmit(request, env) {
   if (!category || !description_public || !zone || !municipio || !finder_contact) {
     return error('Campos obrigatórios em falta');
   }
+
+  const finderWhatsapp = String(finder_whatsapp || '').trim() || null;
+  const holderContact = String(holder_contact || '').trim() || null;
 
   // Honest status from delivery situation (partner optional)
   const mode = String(delivery_mode || '').trim();
@@ -274,14 +284,14 @@ async function handleSubmit(request, env) {
     INSERT INTO items (
       id, public_code, category, description_public, zone, municipio, modelo, deixei, provincia,
       found_date_approx, photo_urls_json, status, partner_id, finder_contact,
-      validation_questions_json, private_data_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      validation_questions_json, private_data_json, finder_whatsapp, holder_contact
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
     (modelo || '').trim() || null, deixeiValue || null,
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
     itemStatus, partnerIdValue, finder_contact.trim(), JSON.stringify(questions),
-    JSON.stringify(privatePayload)
+    JSON.stringify(privatePayload), finderWhatsapp, holderContact
   ).run();
 
   const messages = {
@@ -313,6 +323,7 @@ async function handlePublicItems(url, env) {
     SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
            i.modelo, i.deixei, i.provincia, i.found_date_approx, i.status, i.photo_urls_json,
            i.validation_questions_json, i.private_data_json, i.hold_until,
+           i.finder_contact, i.finder_whatsapp, i.holder_contact,
            p.name AS partner_name
     FROM items i
     LEFT JOIN partners p ON p.id = i.partner_id
@@ -395,7 +406,11 @@ async function handlePublicItems(url, env) {
       claimable,
       has_validation_questions,
       is_priority: row.category === 'crianca',
-      hold_until: row.hold_until || null
+      hold_until: row.hold_until || null,
+      // Public contacts when claimable (finder phone is intentionally public)
+      finder_contact: claimable ? (row.finder_contact || null) : null,
+      finder_whatsapp: claimable ? (row.finder_whatsapp || null) : null,
+      holder_contact: claimable ? (row.holder_contact || null) : null
     };
 
     if (isPeople) {
@@ -456,7 +471,7 @@ async function handleClaim(request, env) {
 
   if (!item || item.deleted_at) return error('Código não encontrado', 404);
   if (!CLAIMABLE_ITEM_STATUSES.includes(item.status)) {
-    return error('Este item ainda não está disponível para reclamação (só após recepção no posto).');
+    return error('Este item ainda não está disponível para reclamação (aguarda confirmação de recepção no posto, se aplicável).');
   }
 
   // Stronger ownership confirmation required for people / children
@@ -1043,7 +1058,9 @@ async function handleAdmin(request, env) {
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
              i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
-             i.photo_urls_json, i.hold_until, i.private_data_json, p.name AS partner_name
+             i.photo_urls_json, i.hold_until, i.private_data_json,
+             i.finder_contact, i.finder_whatsapp, i.holder_contact, i.deixei,
+             i.validation_questions_json, p.name AS partner_name
       FROM items i
       LEFT JOIN partners p ON p.id = i.partner_id
     `;
@@ -1071,11 +1088,13 @@ async function handleAdmin(request, env) {
       return {
         ...row,
         photo_urls: parseJsonArray(row.photo_urls_json),
+        validation_questions: parseJsonArray(row.validation_questions_json),
         private_data,
         hold_active: holdActive,
         is_priority: row.category === 'crianca',
         is_people: PEOPLE_CATEGORIES.includes(row.category),
-        private_data_json: undefined
+        private_data_json: undefined,
+        validation_questions_json: undefined
       };
     });
     return json({ ok: true, items });

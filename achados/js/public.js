@@ -72,6 +72,39 @@ function statusBadge(status) {
   return `<span class="badge ${cls}">${status}</span>`;
 }
 
+/** Digits only; Angola numbers often start with 9. Returns null if too short. */
+function phoneDigits(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  return d.length >= 8 ? d : null;
+}
+
+function waMeLink(raw) {
+  const d = phoneDigits(raw);
+  if (!d) return null;
+  // Prefer full international form for Angola if local 9-digit mobile
+  const intl = d.length === 9 && d.startsWith('9') ? '244' + d : d;
+  return `https://wa.me/${intl}`;
+}
+
+/** Compact public contact line for search result cards. */
+function contactLineHtml(it) {
+  if (!it || !it.claimable) return '';
+  const parts = [];
+  if (it.finder_contact) {
+    parts.push(`📞 ${escapeHtml(it.finder_contact)}`);
+  }
+  const waSrc = it.finder_whatsapp || it.finder_contact;
+  const wa = waMeLink(waSrc);
+  if (wa && (it.finder_whatsapp || phoneDigits(it.finder_contact))) {
+    parts.push(`<a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`);
+  }
+  if (it.holder_contact) {
+    parts.push(`Guarda: ${escapeHtml(it.holder_contact)}`);
+  }
+  if (!parts.length) return '';
+  return `<div style="margin-top:0.5rem;font-size:0.85rem;color:var(--color-gray-700);">${parts.join(' · ')}</div>`;
+}
+
 const AchadosPublic = {
   async renderHomeCategories() {
     const grid = document.getElementById('categoryGrid');
@@ -265,6 +298,8 @@ const AchadosPublic = {
       const publicPlaceName = (document.getElementById('public_place_name')?.value || '').trim();
       const publicPlaceAddress = (document.getElementById('public_place_address')?.value || '').trim();
       const receivedBy = (document.getElementById('received_by')?.value || '').trim();
+      const holderContact = (document.getElementById('holder_contact')?.value || '').trim();
+      const finderWhatsapp = (document.getElementById('finder_whatsapp')?.value || '').trim();
 
       // Build human-readable deixei from situation + optional details
       let deixei = '';
@@ -296,6 +331,8 @@ const AchadosPublic = {
         public_place_address: situation === 'public' ? publicPlaceAddress : '',
         received_by: situation === 'public' ? receivedBy : '',
         finder_contact: form.finder_contact.value.trim(),
+        finder_whatsapp: finderWhatsapp,
+        holder_contact: situation === 'public' ? holderContact : '',
         validation_questions,
         private_data
       };
@@ -303,6 +340,12 @@ const AchadosPublic = {
       // Basic client validation — partner no longer required
       if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.finder_contact) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Registar achado';
+        return;
+      }
+      if (situation === 'public' && !holderContact) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o telefone de quem guarda o objecto no local público.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
         return;
@@ -384,7 +427,6 @@ const AchadosPublic = {
     if (params.get('municipio')) document.getElementById('municipio').value = params.get('municipio');
     if (params.get('descricao')) document.getElementById('descricao').value = params.get('descricao');
     if (params.get('modelo')) document.getElementById('modelo').value = params.get('modelo');
-    if (params.get('deixei')) document.getElementById('deixei').value = params.get('deixei');
 
     const form = document.getElementById('searchForm');
     form.addEventListener('submit', (e) => {
@@ -394,7 +436,7 @@ const AchadosPublic = {
 
     // Auto-search if any param present
     if (params.get('q') || params.get('category') || params.get('municipio') ||
-        params.get('descricao') || params.get('modelo') || params.get('deixei')) {
+        params.get('descricao') || params.get('modelo')) {
       this.doSearch();
     }
   },
@@ -408,7 +450,6 @@ const AchadosPublic = {
     const municipio = document.getElementById('municipio').value.trim();
     const descricao = document.getElementById('descricao')?.value.trim() || '';
     const modelo = document.getElementById('modelo')?.value.trim() || '';
-    const deixei = document.getElementById('deixei')?.value.trim() || '';
 
     try {
       const qs = new URLSearchParams({
@@ -416,8 +457,7 @@ const AchadosPublic = {
         category,
         municipio,
         descricao,
-        modelo,
-        deixei
+        modelo
       });
       const res = await fetch(`${API_BASE}/items/public?${qs.toString()}`);
       let items = [];
@@ -459,6 +499,7 @@ const AchadosPublic = {
                 ${it.partner_name ? `<span class="meta-with-icon">${uiIcon('building')} ${escapeHtml(it.partner_name)}</span>` : ''}
                 <span class="meta-with-icon">${uiIcon('tag')} <code>${escapeHtml(it.public_code || '')}</code></span>
               </div>
+              ${contactLineHtml(it)}
               ${it.claimable ? `
                 <div style="margin-top:0.75rem;">
                   <button type="button" class="btn btn-primary" style="padding:0.45rem 1rem;font-size:0.85rem;"
@@ -466,9 +507,7 @@ const AchadosPublic = {
                 </div>
               ` : `
                 <p style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.5rem;">
-                  ${it.has_validation_questions
-                    ? 'Este item tem perguntas de validação. Ficarão disponíveis assim que o posto confirmar a recepção.'
-                    : 'Disponível para reclamação após confirmação de recepção no posto.'}
+                  Disponível para reclamação após confirmação de recepção no posto.
                 </p>
               `}
             </div>

@@ -191,6 +191,12 @@
               <input type="text" id="received_by" class="form-control" maxlength="80"
                 placeholder="Ex: farmacêutico Adão, segurança Maria..." />
             </div>
+            <div class="form-group">
+              <label for="holder_contact">Telefone de quem guarda o objecto *</label>
+              <input type="tel" id="holder_contact" name="holder_contact" class="form-control" maxlength="40"
+                placeholder="Ex: 9xx xxx xxx" />
+              <p class="hint">Contacto da pessoa no local que fica com o objecto até o dono aparecer. Fica visível nos resultados públicos.</p>
+            </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="facade_photo">Foto da fachada do local (opcional)</label>
               <input type="file" id="facade_photo" class="form-control" accept="image/*" />
@@ -204,10 +210,17 @@
           <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">5. Contacto e validação</legend>
 
           <div class="form-group">
-            <label for="finder_contact">O seu contacto (telefone ou e-mail) *</label>
-            <input type="text" id="finder_contact" name="finder_contact" class="form-control" required
-              placeholder="Só para a equipa / posto poder contactá-lo se necessário" />
-            <p class="hint">Este dado nunca aparece publicamente.</p>
+            <label for="finder_contact">O seu telefone *</label>
+            <input type="tel" id="finder_contact" name="finder_contact" class="form-control" required maxlength="40"
+              placeholder="Ex: 9xx xxx xxx" />
+            <p class="hint">Este contacto fica visível nos resultados públicos para o dono o poder contactar.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="finder_whatsapp">WhatsApp (opcional)</label>
+            <input type="tel" id="finder_whatsapp" name="finder_whatsapp" class="form-control" maxlength="40"
+              placeholder="Só se for diferente do telefone acima" />
+            <p class="hint">Se o WhatsApp for o mesmo número, deixe em branco.</p>
           </div>
 
           <div class="form-group">
