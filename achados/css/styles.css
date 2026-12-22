@@ -813,7 +813,7 @@ body.admin-open main {
   }
 }
 
-/* Mobile: normal page scroll — filter + all nav items always reachable */
+/* Mobile: compact header + full-height icon rail + page scroll for content */
 @media (max-width: 768px) {
   html.admin-open,
   body.admin-open {
@@ -822,37 +822,57 @@ body.admin-open main {
     overflow: auto;
     -webkit-overflow-scrolling: touch;
   }
+
+  /* Shrink the large logo / "Site público" block */
   body.admin-open .site-header {
     position: sticky;
     top: 0;
     z-index: 50;
   }
+  body.admin-open .header-inner {
+    padding: 0.4rem 0.65rem;
+    min-height: 44px;
+  }
+  body.admin-open .logo-img {
+    height: 28px;
+  }
+  body.admin-open .logo-text {
+    display: none;
+  }
+  body.admin-open .main-nav a {
+    font-size: 0.85rem;
+  }
+
   body.admin-open main {
     flex: none;
     overflow: visible;
     min-height: 0;
   }
+
   .admin-shell {
     flex: none;
-    align-items: flex-start;
+    align-items: stretch;
     overflow: visible;
-    min-height: calc(100dvh - 57px);
+    min-height: calc(100dvh - 44px);
   }
+
+  /* Full-height left rail */
   .admin-sidebar {
     width: 56px;
-    padding: 0.6rem 0.25rem;
+    padding: 0.5rem 0.25rem;
     flex-shrink: 0;
     position: sticky;
-    top: 57px; /* under site header */
-    align-self: flex-start;
-    height: auto;
-    max-height: calc(100dvh - 57px);
+    top: 44px;
+    align-self: stretch;
+    height: calc(100dvh - 44px);
+    max-height: calc(100dvh - 44px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
   }
   .admin-sidebar-head {
-    padding: 0.25rem 0;
-    text-align: center;
+    display: none; /* labels already hidden; saves vertical space */
   }
   .admin-sidebar-title,
   .admin-sidebar-sub,
@@ -860,11 +880,13 @@ body.admin-open main {
     display: none;
   }
   .admin-nav {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    gap: 0.15rem;
   }
   .admin-nav-item {
     justify-content: center;
-    padding: 0.65rem 0.35rem;
+    padding: 0.7rem 0.35rem;
   }
   .admin-nav-icon {
     width: auto;
@@ -878,17 +900,20 @@ body.admin-open main {
     font-size: 0.65rem;
   }
   .admin-sidebar-foot {
-    margin-top: 0.75rem;
+    margin-top: auto;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--color-gray-200);
   }
   .admin-sidebar-foot .btn {
     padding: 0.4rem 0.2rem;
     font-size: 0.7rem;
   }
+
   .admin-main {
     height: auto;
-    min-height: 0;
+    min-height: calc(100dvh - 44px);
     overflow: visible;
-    padding: 0.85rem 0.65rem;
+    padding: 0.75rem 0.65rem;
     padding-bottom: max(2.5rem, env(safe-area-inset-bottom, 0px) + 1.5rem);
   }
   .admin-main .partner-item {
