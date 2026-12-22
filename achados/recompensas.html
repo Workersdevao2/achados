@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recompensas – Achados AO</title>
+  <meta name="description" content="Consulte os pontos que ganhou ao registar objectos encontrados no Achados AO." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#C8102E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Achados AO" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <button class="nav-toggle" aria-label="Menu" id="navToggle">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <nav class="main-nav" id="mainNav">
+        <a href="index.html">Início</a>
+        <a href="pesquisar.html">Pesquisar</a>
+        <a href="encontrei.html">Encontrei</a>
+        <a href="pontos.html">Pontos de entrega</a>
+        <a href="apoiar.html">Apoiar</a>
+        <a href="recompensas.html" class="is-active">Recompensas</a>
+        <a href="#" data-install-app class="js-install-cta">Instalar app</a>
+        <a href="partner.html" class="btn btn-secondary" style="padding:0.45rem 1rem;font-size:0.85rem;">Área Parceiro</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Recompensas</h1>
+    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+      Pontos de reconhecimento para quem regista objectos encontrados.
+    </p>
+
+    <div class="form-card" style="margin-bottom:1.5rem;">
+      <h2 style="font-size:1.05rem;margin-bottom:0.75rem;">Como funcionam</h2>
+      <ul style="font-size:0.95rem;color:var(--color-gray-700);line-height:1.55;padding-left:1.25rem;margin:0;">
+        <li>Quando regista um achado e o posto parceiro <strong>confirma a recepção física</strong>, recebe <strong>+10 pontos</strong>.</li>
+        <li>Os pontos ficam associados ao telefone ou e-mail que indicou no formulário.</li>
+        <li><strong>Ainda não há resgate</strong> — os pontos são reconhecimento. Futuramente poderão haver recompensas.</li>
+      </ul>
+    </div>
+
+    <div class="form-card">
+      <h2 style="font-size:1.05rem;margin-bottom:0.75rem;">Consultar os meus pontos</h2>
+      <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:1rem;">
+        Use o mesmo telefone ou e-mail com que registou o(s) achado(s).
+      </p>
+      <form id="pointsLookupForm" novalidate>
+        <div class="form-group">
+          <label for="points_contact">Telefone ou e-mail *</label>
+          <input type="text" id="points_contact" name="contact" class="form-control" required
+            maxlength="120" autocomplete="tel email"
+            placeholder="Ex: 923000000 ou nome@email.com" />
+        </div>
+        <div id="pointsLookupMessage"></div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="pointsLookupBtn">Consultar</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · Luanda, Angola</p>
+  </footer>
+
+  <script src="js/public.js"></script>
+  <script>
+    document.getElementById('navToggle')?.addEventListener('click', () => {
+      document.getElementById('mainNav').classList.toggle('open');
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.AchadosPublic) AchadosPublic.initRecompensas();
+    });
+  </script>
+  <script src="js/pwa.js" defer></script>
+</body>
+</html>

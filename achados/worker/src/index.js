@@ -1,7 +1,7 @@
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
  * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /partner/register,
- *         /admin/data, /cloudinary/sign, /donation-intent
+ *         /admin/data, /cloudinary/sign, /donation-intent, /points/lookup
  * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
  * Partner self-registration: public apply → pending → admin approve/reject + token once
  *
@@ -45,6 +45,9 @@ const PARTNER_TYPES = [
 /** Max partner registration attempts per IP per 24h (D1 rate_limits) */
 const PARTNER_REG_MAX_PER_DAY = 3;
 const PARTNER_REG_WINDOW_HOURS = 24;
+/** Max public points lookups per IP per hour */
+const POINTS_LOOKUP_MAX = 10;
+const POINTS_LOOKUP_WINDOW_HOURS = 1;
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -1299,6 +1302,74 @@ async function handleDonationIntent(request, env) {
   });
 }
 
+/**
+ * POST /points/lookup
+ * Public: finder checks total points by the same phone/email used on submit.
+ * Returns total only (no item list). Rate-limited per IP.
+ */
+async function handlePointsLookup(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  const raw = String(body.contact || '').trim();
+  if (!raw || raw.length < 5) {
+    return error('Indique o telefone ou e-mail usado no registo.');
+  }
+  if (raw.length > 120) {
+    return error('Contacto inválido.');
+  }
+
+  // Rate limit by IP (1h window)
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    const key = `points_lookup:${ip}`;
+    try {
+      const row = await env.DB.prepare(
+        `SELECT count, window_start FROM rate_limits WHERE key = ?`
+      ).bind(key).first();
+
+      const now = new Date();
+      let count = 0;
+      let windowStart = now.toISOString();
+
+      if (row) {
+        const start = new Date(row.window_start);
+        const hours = (now - start) / (1000 * 60 * 60);
+        if (hours < POINTS_LOOKUP_WINDOW_HOURS) {
+          count = row.count || 0;
+          windowStart = row.window_start;
+          if (count >= POINTS_LOOKUP_MAX) {
+            return error('Demasiadas consultas. Tente dentro de uma hora.', 429);
+          }
+        }
+      }
+
+      await env.DB.prepare(
+        `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET count = ?, window_start = ?`
+      ).bind(key, count + 1, windowStart, count + 1, windowStart).run();
+    } catch (e) {
+      console.error('points lookup rate limit failed', e);
+    }
+  }
+
+  // Match exact trim or case-insensitive (emails). Phones stored as typed.
+  const row = await env.DB.prepare(`
+    SELECT COALESCE(SUM(points), 0) AS total_points
+    FROM points_ledger
+    WHERE finder_contact = ? OR lower(finder_contact) = lower(?)
+  `).bind(raw, raw).first();
+
+  return json({
+    ok: true,
+    total_points: Number(row?.total_points) || 0
+  });
+}
+
 // ---------- Cloudinary signed upload (browser → Worker for signature → Cloudinary) ----------
 async function sha1Hex(message) {
   const data = new TextEncoder().encode(message);
@@ -1427,6 +1498,10 @@ export default {
 
       if (path === '/donation-intent' && request.method === 'POST') {
         return await handleDonationIntent(request, env);
+      }
+
+      if (path === '/points/lookup' && request.method === 'POST') {
+        return await handlePointsLookup(request, env);
       }
 
       return error('Not found', 404);

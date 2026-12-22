@@ -565,6 +565,52 @@ const AchadosPublic = {
         `).join('')}
       </div>
     `;
+  },
+
+  initRecompensas() {
+    const form = document.getElementById('pointsLookupForm');
+    if (!form) return;
+    const msg = document.getElementById('pointsLookupMessage');
+    const btn = document.getElementById('pointsLookupBtn');
+    const input = document.getElementById('points_contact');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const contact = (input?.value || '').trim();
+      if (!contact || contact.length < 5) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o telefone ou e-mail usado no registo.</div>`;
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'A consultar…';
+      msg.innerHTML = '';
+      try {
+        const res = await fetch(`${API_BASE}/points/lookup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'omit',
+          body: JSON.stringify({ contact })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.message || 'Não foi possível consultar.');
+        }
+        const total = Number(data.total_points) || 0;
+        if (total > 0) {
+          msg.innerHTML = `<div class="alert alert-success" style="text-align:center;">
+            <p style="margin:0 0 0.35rem;font-size:0.9rem;">Total de pontos</p>
+            <p style="margin:0;font-size:2rem;font-weight:800;color:var(--color-primary);">${total}</p>
+          </div>`;
+        } else {
+          msg.innerHTML = `<div class="alert alert-info">Ainda não tem pontos com este contacto. Os pontos são atribuídos quando o posto confirma a recepção do objecto.</div>`;
+        }
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message || 'Erro de rede.')}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Consultar';
+      }
+    });
   }
 };
 
