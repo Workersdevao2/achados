@@ -177,10 +177,20 @@ const AchadosPublic = {
         descHint: 'Não escreva números de documentos, nomes ou dados sensíveis.',
         partnerHint: 'Se escolher um posto, entregue o objecto físico lá e mostre o código de registo.',
         photoHint: 'Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.',
+        photoLabel: 'Fotografia do objecto (opcional)',
         vqHint: 'Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas.',
         vq1: 'Ex: Qual a cor da capa?',
         vq2: 'Ex: Últimos 4 dígitos do número?',
-        vq3: 'Ex: O que estava dentro?'
+        vq3: 'Ex: O que estava dentro?',
+        situationLegend: '3. Situação actual do objecto *',
+        sitWithMe: 'Ainda está comigo',
+        sitPublic: 'Já deixei (ou vou deixar) num local público',
+        sitPartner: 'Já entreguei (ou vou entregar) num posto parceiro',
+        situationHint: 'Prefira locais públicos (farmácia 24h, loja, escola, esquadra parceira…). Evite ficar com o objecto.',
+        deliveryLegend: '4. Onde vai entregar / já entregou',
+        receivedByLabel: 'Quem recebeu (nome da pessoa)',
+        holderContactLabel: 'Telefone de quem guarda o objecto *',
+        holderContactHint: 'Contacto da pessoa no local que fica com o objecto até o dono aparecer. Fica visível nos resultados públicos.'
       },
       people: {
         title: 'Encontrei uma pessoa / criança',
@@ -189,11 +199,26 @@ const AchadosPublic = {
         descHint: 'Descreva aspeto e roupa. Não escreva nomes completos nem contactos aqui.',
         partnerHint: 'Local onde a pessoa / criança deve ser encaminhada ou entregue.',
         photoHint: 'Evite rostos identificáveis quando possível. Preferir descrição por escrito.',
+        photoLabel: 'Fotografia (opcional)',
         vqHint: 'Até 3 perguntas opcionais que só a família deve saber. Não são públicas.',
         vq1: 'Ex: Que roupa vestia?',
         vq2: 'Ex: Nome de um familiar próximo?',
-        vq3: 'Ex: Tem algum sinal particular?'
+        vq3: 'Ex: Tem algum sinal particular?',
+        situationLegend: '3. Situação actual *',
+        sitWithMe: 'Ainda está comigo / sob a minha guarda',
+        sitPublic: 'Está (ou vai ficar) num local público / instituição',
+        sitPartner: 'Já foi (ou vai ser) entregue num posto parceiro',
+        situationHint: 'Prefira um posto parceiro (esquadra, hospital…). Só use local público / instituição se for seguro e houver alguém responsável.',
+        deliveryLegend: '4. Onde está / para onde vai',
+        receivedByLabel: 'Quem ficou responsável no local',
+        holderContactLabel: 'Telefone de quem está a cuidar / guardar *',
+        holderContactHint: 'Contacto de quem está com a pessoa / criança no local. Fica visível nos resultados públicos.'
       }
+    };
+
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
     };
 
     const togglePeopleFields = () => {
@@ -213,6 +238,17 @@ const AchadosPublic = {
       if (vq1) vq1.placeholder = c.vq1;
       if (vq2) vq2.placeholder = c.vq2;
       if (vq3) vq3.placeholder = c.vq3;
+
+      setText('photoLabel', c.photoLabel);
+      setText('situationLegend', c.situationLegend);
+      setText('sitLabelWithMe', c.sitWithMe);
+      setText('sitLabelPublic', c.sitPublic);
+      setText('sitLabelPartner', c.sitPartner);
+      setText('situationHint', c.situationHint);
+      setText('deliveryLegend', c.deliveryLegend);
+      setText('receivedByLabel', c.receivedByLabel);
+      setText('holderContactLabel', c.holderContactLabel);
+      setText('holderContactHint', c.holderContactHint);
     };
     catSelect.addEventListener('change', togglePeopleFields);
     togglePeopleFields();

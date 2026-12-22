@@ -135,30 +135,30 @@
 
         <!-- 3. Situação actual -->
         <fieldset style="border:none;padding:0;margin:0 0 1.25rem;">
-          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">3. Situação actual do objecto *</legend>
+          <legend id="situationLegend" style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">3. Situação actual do objecto *</legend>
 
           <div class="form-group" style="margin-bottom:0;">
             <div style="display:flex;flex-direction:column;gap:0.5rem;">
               <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
                 <input type="radio" name="situation" id="sit_with_me" value="with_finder" checked style="margin-top:0.2rem;" />
-                <span>Ainda está comigo</span>
+                <span id="sitLabelWithMe">Ainda está comigo</span>
               </label>
               <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
                 <input type="radio" name="situation" id="sit_public" value="public" style="margin-top:0.2rem;" />
-                <span>Já deixei (ou vou deixar) num local público</span>
+                <span id="sitLabelPublic">Já deixei (ou vou deixar) num local público</span>
               </label>
               <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
                 <input type="radio" name="situation" id="sit_partner" value="partner" style="margin-top:0.2rem;" />
-                <span>Já entreguei (ou vou entregar) num posto parceiro</span>
+                <span id="sitLabelPartner">Já entreguei (ou vou entregar) num posto parceiro</span>
               </label>
             </div>
-            <p class="hint" style="margin-top:0.5rem;">Prefira locais públicos (farmácia 24h, loja, escola, esquadra parceira…). Evite ficar com o objecto.</p>
+            <p id="situationHint" class="hint" style="margin-top:0.5rem;">Prefira locais públicos (farmácia 24h, loja, escola, esquadra parceira…). Evite ficar com o objecto.</p>
           </div>
         </fieldset>
 
         <!-- 4. Onde entregar / deixou -->
         <fieldset id="deliverySection" style="border:none;padding:0;margin:0 0 1.25rem;display:none;">
-          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">4. Onde vai entregar / já entregou</legend>
+          <legend id="deliveryLegend" style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">4. Onde vai entregar / já entregou</legend>
 
           <!-- Partner mode -->
           <div id="partnerFields" style="display:none;">
@@ -187,15 +187,15 @@
                 placeholder="Ex: Rua …, perto do …, balcão principal" />
             </div>
             <div class="form-group">
-              <label for="received_by">Quem recebeu (nome da pessoa)</label>
+              <label for="received_by" id="receivedByLabel">Quem recebeu (nome da pessoa)</label>
               <input type="text" id="received_by" class="form-control" maxlength="80"
                 placeholder="Ex: farmacêutico Adão, segurança Maria..." />
             </div>
             <div class="form-group">
-              <label for="holder_contact">Telefone de quem guarda o objecto *</label>
+              <label for="holder_contact" id="holderContactLabel">Telefone de quem guarda o objecto *</label>
               <input type="tel" id="holder_contact" name="holder_contact" class="form-control" maxlength="40"
                 placeholder="Ex: 9xx xxx xxx" />
-              <p class="hint">Contacto da pessoa no local que fica com o objecto até o dono aparecer. Fica visível nos resultados públicos.</p>
+              <p id="holderContactHint" class="hint">Contacto da pessoa no local que fica com o objecto até o dono aparecer. Fica visível nos resultados públicos.</p>
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="facade_photo">Foto da fachada do local (opcional)</label>
@@ -224,7 +224,7 @@
           </div>
 
           <div class="form-group">
-            <label for="photo">Fotografia do objecto (opcional)</label>
+            <label for="photo" id="photoLabel">Fotografia do objecto (opcional)</label>
             <input type="file" id="photo" name="photo" class="form-control" accept="image/*" />
             <p id="photoHint" class="hint">Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.</p>
           </div>

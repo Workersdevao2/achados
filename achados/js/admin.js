@@ -68,12 +68,14 @@ const AdminApp = {
     document.getElementById('loginView').style.display = 'block';
     document.getElementById('dashboardView').style.display = 'none';
     document.body.classList.remove('admin-open');
+    document.documentElement.classList.remove('admin-open');
   },
 
   showDashboard() {
     document.getElementById('loginView').style.display = 'none';
     document.getElementById('dashboardView').style.display = 'flex';
     document.body.classList.add('admin-open');
+    document.documentElement.classList.add('admin-open');
   },
 
   switchTab(tab) {
