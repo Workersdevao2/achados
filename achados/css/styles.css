@@ -439,10 +439,51 @@ textarea.form-control {
   font-weight: 600;
 }
 
-/* Partner portal */
+/* Partner / admin login — centered card, no large empty band */
 .partner-login {
   max-width: 400px;
-  margin: 2rem auto;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.admin-install-login {
+  margin-top: 1.25rem;
+  text-align: center;
+}
+.admin-install-login .btn {
+  margin-bottom: 0.5rem;
+}
+.admin-install-hint {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-gray-500);
+  line-height: 1.35;
+}
+.admin-sidebar-foot .admin-install-sidebar {
+  margin-bottom: 0.4rem;
+}
+body.is-standalone .admin-install-login,
+body.is-standalone .admin-install-sidebar,
+body.is-standalone [data-install-app] {
+  display: none !important;
+}
+
+/* Auth screens: fill viewport under header+footer and center the form */
+body.auth-login {
+  min-height: 100dvh;
+}
+body.auth-login main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  min-height: 0;
+  padding-top: 1rem;
+  padding-bottom: 1.5rem;
+}
+body.auth-login .site-footer {
+  flex-shrink: 0;
 }
 
 .partner-header {
@@ -775,6 +816,32 @@ body.admin-open main {
 .admin-tabs { display: none; }
 .admin-tab { display: none; }
 
+/* Logged-in shell: public header always hidden — navigation lives in sidebar only */
+body.admin-open .site-header {
+  display: none !important;
+}
+
+/* Sidebar "← Site público" — visible when logged in (header is hidden) */
+.admin-sidebar-public {
+  display: none;
+}
+body.admin-open .admin-sidebar-public {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-gray-700);
+  text-decoration: none;
+}
+body.admin-open .admin-sidebar-public:hover {
+  background: var(--color-gray-100);
+  text-decoration: none;
+}
+
 /* Desktop: internal scroll shell (stable on large screens) */
 @media (min-width: 769px) {
   html.admin-open,
@@ -783,10 +850,6 @@ body.admin-open main {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
-  }
-  body.admin-open .site-header {
-    flex-shrink: 0;
-    position: relative;
   }
   body.admin-open main {
     flex: 1 1 auto;
@@ -811,11 +874,9 @@ body.admin-open main {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
   }
-}
-
-/* Sidebar "← Site público" — hidden on desktop (header has the link) */
-.admin-sidebar-public {
-  display: none;
+  body.admin-open .admin-sidebar-public {
+    margin-top: 0.35rem;
+  }
 }
 
 /* Mobile admin: drop the tall site header entirely.

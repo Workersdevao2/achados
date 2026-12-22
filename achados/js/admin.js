@@ -69,6 +69,7 @@ const AdminApp = {
     document.getElementById('dashboardView').style.display = 'none';
     document.body.classList.remove('admin-open');
     document.documentElement.classList.remove('admin-open');
+    document.body.classList.add('auth-login');
   },
 
   showDashboard() {
@@ -76,6 +77,7 @@ const AdminApp = {
     document.getElementById('dashboardView').style.display = 'flex';
     document.body.classList.add('admin-open');
     document.documentElement.classList.add('admin-open');
+    document.body.classList.remove('auth-login');
   },
 
   switchTab(tab) {

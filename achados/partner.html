@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="Achados AO" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
 </head>
-<body>
+<body class="auth-login">
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="logo-link">
@@ -53,42 +53,56 @@
       </div>
     </div>
 
-    <!-- Dashboard view -->
-    <div id="dashboardView" style="display:none;">
-      <div class="partner-header">
-        <div>
-          <h1 style="font-size:1.3rem;font-weight:800;" id="partnerName">Posto</h1>
-          <p style="color:var(--color-gray-500);font-size:0.9rem;" id="partnerMeta"></p>
+    <!-- Dashboard: same compact shell as admin (partner nav only) -->
+    <div id="dashboardView" class="admin-shell" style="display:none;">
+      <aside class="admin-sidebar" id="partnerSidebar">
+        <div class="admin-sidebar-head">
+          <strong class="admin-sidebar-title" id="partnerName">Posto</strong>
+          <span class="admin-sidebar-sub" id="partnerMeta"></span>
+          <a href="index.html" class="admin-sidebar-public" title="Voltar ao site">←</a>
         </div>
-        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-          <button class="btn btn-secondary" type="button" id="rotateTokenBtn">Rodar o meu token</button>
-          <button class="btn btn-secondary" id="logoutBtn">Sair</button>
+        <nav class="admin-nav" id="partnerTabs">
+          <button type="button" class="admin-nav-item active" data-tab="items" title="Objectos">
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="package"></span>
+            <span class="admin-nav-label">Objectos</span>
+          </button>
+          <button type="button" class="admin-nav-item" data-tab="claims" title="Reclamações">
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="clipboard"></span>
+            <span class="admin-nav-label">Reclamações</span>
+          </button>
+        </nav>
+        <div class="admin-sidebar-foot">
+          <button type="button" class="btn btn-secondary btn-block" id="rotateTokenBtn" style="margin-bottom:0.4rem;">Rodar token</button>
+          <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
         </div>
-      </div>
+      </aside>
 
-      <div class="alert alert-info">
-        Aqui vê apenas os objectos atribuídos a este posto. Confirme a recepção física para actualizar o estado.
-      </div>
-
-      <div class="admin-tabs" id="partnerTabs">
-        <button type="button" class="admin-tab active" data-tab="items">Objectos</button>
-        <button type="button" class="admin-tab" data-tab="claims">Reclamações</button>
-      </div>
-
-      <div id="tabItems">
-        <div id="itemsList">
-          <div class="state-box">
-            <div class="spinner"></div>
-            <p>A carregar itens...</p>
+      <div class="admin-main">
+        <div class="partner-header partner-header--in-main">
+          <div>
+            <h1 style="font-size:1.15rem;font-weight:800;" id="partnerNameMain">Posto</h1>
+            <p style="color:var(--color-gray-500);font-size:0.85rem;" id="partnerMetaMain"></p>
           </div>
         </div>
-      </div>
+        <div class="alert alert-info" style="margin-bottom:1rem;">
+          Aqui vê apenas os objectos atribuídos a este posto. Confirme a recepção física para actualizar o estado.
+        </div>
 
-      <div id="tabClaims" style="display:none;">
-        <div id="claimsList">
-          <div class="state-box">
-            <div class="spinner"></div>
-            <p>A carregar reclamações...</p>
+        <div id="tabItems">
+          <div id="itemsList">
+            <div class="state-box">
+              <div class="spinner"></div>
+              <p>A carregar itens...</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="tabClaims" style="display:none;">
+          <div id="claimsList">
+            <div class="state-box">
+              <div class="spinner"></div>
+              <p>A carregar reclamações...</p>
+            </div>
           </div>
         </div>
       </div>
@@ -117,6 +131,11 @@
 
   <script>
     (function () {
+      if (window.AchadosIcons) {
+        document.querySelectorAll('[data-icon]').forEach(function (el) {
+          el.innerHTML = AchadosIcons.svg(el.getAttribute('data-icon'));
+        });
+      }
       document.querySelectorAll('.password-toggle').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var input = document.getElementById(btn.getAttribute('data-target'));

@@ -29,7 +29,7 @@ const PartnerApp = {
     document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
     document.getElementById('rotateTokenBtn')?.addEventListener('click', () => this.rotateToken());
 
-    document.querySelectorAll('#partnerTabs .admin-tab').forEach((btn) => {
+    document.querySelectorAll('#partnerTabs .admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
 
@@ -45,23 +45,57 @@ const PartnerApp = {
   },
 
   switchTab(tab) {
-    document.querySelectorAll('#partnerTabs .admin-tab').forEach((b) =>
+    document.querySelectorAll('#partnerTabs .admin-nav-item').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === tab)
     );
     document.getElementById('tabItems').style.display = tab === 'items' ? 'block' : 'none';
     document.getElementById('tabClaims').style.display = tab === 'claims' ? 'block' : 'none';
     if (tab === 'claims') this.loadClaims();
     if (tab === 'items') this.loadItems();
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      const main = document.querySelector('.admin-main');
+      if (main) main.scrollTop = 0;
+    }
   },
 
   showLogin() {
     document.getElementById('loginView').style.display = 'block';
     document.getElementById('dashboardView').style.display = 'none';
+    document.body.classList.remove('admin-open');
+    document.documentElement.classList.remove('admin-open');
+    document.body.classList.add('auth-login');
   },
 
   showDashboard() {
     document.getElementById('loginView').style.display = 'none';
-    document.getElementById('dashboardView').style.display = 'block';
+    document.getElementById('dashboardView').style.display = 'flex';
+    document.body.classList.add('admin-open');
+    document.documentElement.classList.add('admin-open');
+    document.body.classList.remove('auth-login');
+    // Restore labels from memory or sessionStorage
+    if (this.partner) {
+      this._setPartnerLabels(this.partner);
+    } else {
+      this._setPartnerLabels({
+        name: sessionStorage.getItem('achados_partner_name') || 'Posto',
+        municipio: ''
+      });
+    }
+  },
+
+  _setPartnerLabels(partner) {
+    const name = (partner && partner.name) || 'Posto parceiro';
+    const meta = (partner && partner.municipio) || '';
+    const sideName = document.getElementById('partnerName');
+    const sideMeta = document.getElementById('partnerMeta');
+    const mainName = document.getElementById('partnerNameMain');
+    const mainMeta = document.getElementById('partnerMetaMain');
+    if (sideName) sideName.textContent = name;
+    if (sideMeta) sideMeta.textContent = meta;
+    if (mainName) mainName.textContent = name;
+    if (mainMeta) mainMeta.textContent = meta;
   },
 
   async login() {
@@ -98,8 +132,7 @@ const PartnerApp = {
       }
 
       this.showDashboard();
-      document.getElementById('partnerName').textContent = data.partner?.name || 'Posto parceiro';
-      document.getElementById('partnerMeta').textContent = data.partner?.municipio || '';
+      this._setPartnerLabels(data.partner);
       this.loadItems();
     } catch (err) {
       msg.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;

@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Admin – Achados AO</title>
+  <title>Achados admin</title>
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="icon" href="assets/logo.jpeg" />
-  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="manifest" href="manifest-admin.webmanifest" />
   <meta name="theme-color" content="#C8102E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Achados AO" />
+  <meta name="apple-mobile-web-app-title" content="Achados admin" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
 </head>
-<body>
+<body class="auth-login" data-pwa-app="Achados admin">
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="logo-link">
@@ -46,6 +46,12 @@
           <div id="loginMessage"></div>
           <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Entrar</button>
         </form>
+        <p class="admin-install-login" id="adminInstallLoginWrap">
+          <button type="button" class="btn btn-secondary btn-block" data-install-app id="adminInstallLoginBtn">
+            Instalar Achados admin
+          </button>
+          <span class="admin-install-hint">Atalho no computador ou telemóvel — abre directamente neste painel.</span>
+        </p>
       </div>
     </div>
 
@@ -84,6 +90,9 @@
           </button>
         </nav>
         <div class="admin-sidebar-foot">
+          <button type="button" class="btn btn-secondary btn-block admin-install-sidebar" data-install-app id="adminInstallSidebarBtn" title="Instalar Achados admin">
+            Instalar app
+          </button>
           <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
         </div>
       </aside>

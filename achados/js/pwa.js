@@ -35,27 +35,33 @@
     );
   }
 
+  function appDisplayName() {
+    var n = document.body && document.body.getAttribute('data-pwa-app');
+    return (n && n.trim()) || 'Achados AO';
+  }
+
   function installModalHtml() {
+    var appName = appDisplayName();
     return (
       '<div id="installModal" class="modal-overlay" hidden aria-hidden="true">' +
       '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">' +
-      '<h2 id="installModalTitle" class="modal-title">Instalar a app Achados AO</h2>' +
+      '<h2 id="installModalTitle" class="modal-title">Instalar ' + appName + '</h2>' +
       '<div class="modal-body">' +
       '<div class="install-modal-grid">' +
       phoneMockHtml() +
       '<div>' +
       '<p style="font-weight:700;margin-bottom:0.5rem;color:var(--color-gray-900);">iPhone / iPad (Safari)</p>' +
       '<ol class="install-steps" style="margin-bottom:1rem;">' +
-      '<li><span class="step-num">1</span><span>Abra este site no <strong>Safari</strong> (não no Chrome).</span></li>' +
+      '<li><span class="step-num">1</span><span>Abra esta página no <strong>Safari</strong> (não no Chrome).</span></li>' +
       '<li><span class="step-num">2</span><span>Toque no botão <strong>Partilhar</strong> (quadrado com seta para cima) na barra inferior ou superior.</span></li>' +
       '<li><span class="step-num">3</span><span>Desça a lista e toque em <strong>Adicionar ao Ecrã Principal</strong>.</span></li>' +
-      '<li><span class="step-num">4</span><span>Confirme em <strong>Adicionar</strong>. O ícone aparece no ecrã principal.</span></li>' +
+      '<li><span class="step-num">4</span><span>Confirme em <strong>Adicionar</strong>. O ícone <strong>' + appName + '</strong> aparece no ecrã principal.</span></li>' +
       '</ol>' +
       '<div class="install-platform" style="margin-top:0;padding-top:0.75rem;">' +
       '<h3>Android (Chrome)</h3>' +
       '<p>Menu ⋮ → <strong>Instalar aplicação</strong> ou <strong>Adicionar ao ecrã principal</strong>.</p>' +
       '<h3>Computador (Chrome / Edge)</h3>' +
-      '<p>Ícone de instalação na barra de endereço, ou Menu → <strong>Instalar Achados AO</strong>.</p>' +
+      '<p>Ícone de instalação na barra de endereço, ou Menu → <strong>Instalar ' + appName + '</strong>.</p>' +
       '</div>' +
       '<p class="install-note">Depois de instalada, a app actualiza sozinha quando o site é actualizado. Basta fechar e reabrir.</p>' +
       '</div></div></div>' +
@@ -96,6 +102,7 @@
     document.querySelectorAll('[data-install-app]').forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.preventDefault();
+        if (tryNativeInstall()) return;
         openModal();
         var nav = document.getElementById('mainNav');
         if (nav) nav.classList.remove('open');
@@ -106,6 +113,36 @@
   function hideIfStandalone() {
     if (!isStandalone()) return;
     document.body.classList.add('is-standalone');
+    // Hide install CTAs when already running as installed app
+    document.querySelectorAll('[data-install-app], .admin-install-login').forEach(function (el) {
+      el.hidden = true;
+      el.style.display = 'none';
+    });
+  }
+
+  // Chrome/Edge: capture native install prompt when available (esp. admin PWA)
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.body.classList.add('can-native-install');
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    document.body.classList.remove('can-native-install');
+    document.querySelectorAll('[data-install-app], .admin-install-login').forEach(function (el) {
+      el.hidden = true;
+      el.style.display = 'none';
+    });
+  });
+
+  function tryNativeInstall() {
+    if (!deferredPrompt) return false;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(function () {
+      deferredPrompt = null;
+    });
+    return true;
   }
 
   // Service worker
