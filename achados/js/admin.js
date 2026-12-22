@@ -191,7 +191,7 @@ const AdminApp = {
       });
       const items = data.items || [];
       if (items.length === 0) {
-        list.innerHTML = `<div class="state-box"><div class="icon">📭</div><p>Nenhum item encontrado.</p></div>`;
+        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>Nenhum item encontrado.</p></div>`;
         return;
       }
 
@@ -795,7 +795,7 @@ const AdminApp = {
       });
       const claims = data.claims || [];
       if (claims.length === 0) {
-        list.innerHTML = `<div class="state-box"><div class="icon">📭</div><p>Nenhuma reclamação.</p></div>`;
+        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>Nenhuma reclamação.</p></div>`;
         return;
       }
 

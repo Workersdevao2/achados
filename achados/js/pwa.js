@@ -20,7 +20,11 @@
       '</div>' +
       '<div class="iphone-share-sheet">' +
       '<div class="sheet-label">Partilhar</div>' +
-      '<div class="iphone-share-icons"><span>💬</span><span>✉️</span><span>↗️</span></div>' +
+      '<div class="iphone-share-icons">' +
+      (window.AchadosIcons
+        ? '<span>' + AchadosIcons.svg('chat') + '</span><span>' + AchadosIcons.svg('mail') + '</span><span>' + AchadosIcons.svg('share') + '</span>'
+        : '<span data-icon="chat"></span><span data-icon="mail"></span><span data-icon="share"></span>') +
+      '</div>' +
       '<div class="iphone-share-row">' +
       '<span class="plus-icon">+</span>' +
       '<span>Adicionar ao Ecrã Principal</span>' +

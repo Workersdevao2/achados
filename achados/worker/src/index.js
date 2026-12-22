@@ -154,17 +154,17 @@ async function getCatalog(env) {
 
   return {
     categories: [
-      { id: 'bi', name: 'Bilhete de Identidade e documentos pessoais', icon: '🪪' },
-      { id: 'passaporte', name: 'Passaporte', icon: '🛂' },
-      { id: 'carta', name: 'Carta de condução', icon: '🚗' },
-      { id: 'cartoes', name: 'Cartões bancários e carteiras', icon: '💳' },
-      { id: 'telemoveis', name: 'Telemóveis e electrónicos', icon: '📱' },
-      { id: 'chaves', name: 'Chaves', icon: '🔑' },
-      { id: 'malas', name: 'Malas e mochilas', icon: '🎒' },
-      { id: 'docs', name: 'Documentos académicos / profissionais', icon: '📄' },
-      { id: 'outros', name: 'Bens diversos e outros', icon: '📦' },
-      { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
-      { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
+      { id: 'bi', name: 'Bilhete de Identidade e documentos pessoais', icon: 'bi' },
+      { id: 'passaporte', name: 'Passaporte', icon: 'passaporte' },
+      { id: 'carta', name: 'Carta de condução', icon: 'carta' },
+      { id: 'cartoes', name: 'Cartões bancários e carteiras', icon: 'cartoes' },
+      { id: 'telemoveis', name: 'Telemóveis e electrónicos', icon: 'telemoveis' },
+      { id: 'chaves', name: 'Chaves', icon: 'chaves' },
+      { id: 'malas', name: 'Malas e mochilas', icon: 'malas' },
+      { id: 'docs', name: 'Documentos académicos / profissionais', icon: 'docs' },
+      { id: 'outros', name: 'Bens diversos e outros', icon: 'outros' },
+      { id: 'crianca', name: 'Criança perdida', icon: 'crianca' },
+      { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: 'pessoa' }
     ],
     partners
   };

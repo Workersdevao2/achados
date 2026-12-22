@@ -58,26 +58,26 @@
         </div>
         <nav class="admin-nav" id="adminTabs">
           <button type="button" class="admin-nav-item active" data-tab="items" title="Itens">
-            <span class="admin-nav-icon" aria-hidden="true">📦</span>
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="package"></span>
             <span class="admin-nav-label">Itens</span>
             <span class="nav-badge" data-badge="items" hidden></span>
           </button>
           <button type="button" class="admin-nav-item" data-tab="claims" title="Reclamações">
-            <span class="admin-nav-icon" aria-hidden="true">📋</span>
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="clipboard"></span>
             <span class="admin-nav-label">Reclamações</span>
             <span class="nav-badge" data-badge="claims" hidden></span>
           </button>
           <button type="button" class="admin-nav-item" data-tab="partners" title="Parceiros">
-            <span class="admin-nav-icon" aria-hidden="true">🤝</span>
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="partners"></span>
             <span class="admin-nav-label">Parceiros</span>
             <span class="nav-badge" data-badge="partners" hidden></span>
           </button>
           <button type="button" class="admin-nav-item" data-tab="points" title="Pontos">
-            <span class="admin-nav-icon" aria-hidden="true">⭐</span>
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="star"></span>
             <span class="admin-nav-label">Pontos</span>
           </button>
           <button type="button" class="admin-nav-item" data-tab="donations" title="Doações">
-            <span class="admin-nav-icon" aria-hidden="true">💚</span>
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="heart"></span>
             <span class="admin-nav-label">Doações</span>
             <span class="nav-badge" data-badge="donations" hidden></span>
           </button>
@@ -174,10 +174,16 @@
     </div>
   </div>
 
+  <script src="js/icons.js"></script>
   <script src="js/admin.js"></script>
 
   <script>
     (function () {
+      if (window.AchadosIcons) {
+        document.querySelectorAll('[data-icon]').forEach(function (el) {
+          el.innerHTML = AchadosIcons.svg(el.getAttribute('data-icon'));
+        });
+      }
       document.querySelectorAll('.password-toggle').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var input = document.getElementById(btn.getAttribute('data-target'));

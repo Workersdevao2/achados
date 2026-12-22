@@ -180,7 +180,7 @@ const PartnerApp = {
       if (items.length === 0) {
         list.innerHTML = `
           <div class="state-box">
-            <div class="icon">📭</div>
+            <div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div>
             <p>Nenhum objecto pendente neste posto de momento.</p>
           </div>`;
         return;
@@ -270,7 +270,7 @@ const PartnerApp = {
 
       const claims = data.claims || [];
       if (claims.length === 0) {
-        list.innerHTML = `<div class="state-box"><div class="icon">📭</div><p>Nenhuma reclamação neste posto.</p></div>`;
+        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>Nenhuma reclamação neste posto.</p></div>`;
         return;
       }
 

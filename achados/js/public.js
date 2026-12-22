@@ -8,20 +8,32 @@ const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.worke
 // Fallback demo catalog when Worker is not yet deployed
 const DEMO_CATALOG = {
   categories: [
-    { id: 'bi', name: 'Bilhete de Identidade e documentos pessoais', icon: '🪪' },
-    { id: 'passaporte', name: 'Passaporte', icon: '🛂' },
-    { id: 'carta', name: 'Carta de condução', icon: '🚗' },
-    { id: 'cartoes', name: 'Cartões bancários e carteiras', icon: '💳' },
-    { id: 'telemoveis', name: 'Telemóveis e electrónicos', icon: '📱' },
-    { id: 'chaves', name: 'Chaves', icon: '🔑' },
-    { id: 'malas', name: 'Malas e mochilas', icon: '🎒' },
-    { id: 'docs', name: 'Documentos académicos / profissionais', icon: '📄' },
-    { id: 'outros', name: 'Bens diversos e outros', icon: '📦' },
-    { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
-    { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
+    { id: 'bi', name: 'Bilhete de Identidade e documentos pessoais', icon: 'bi' },
+    { id: 'passaporte', name: 'Passaporte', icon: 'passaporte' },
+    { id: 'carta', name: 'Carta de condução', icon: 'carta' },
+    { id: 'cartoes', name: 'Cartões bancários e carteiras', icon: 'cartoes' },
+    { id: 'telemoveis', name: 'Telemóveis e electrónicos', icon: 'telemoveis' },
+    { id: 'chaves', name: 'Chaves', icon: 'chaves' },
+    { id: 'malas', name: 'Malas e mochilas', icon: 'malas' },
+    { id: 'docs', name: 'Documentos académicos / profissionais', icon: 'docs' },
+    { id: 'outros', name: 'Bens diversos e outros', icon: 'outros' },
+    { id: 'crianca', name: 'Criança perdida', icon: 'crianca' },
+    { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: 'pessoa' }
   ],
   partners: []
 };
+
+function categoryIcon(c) {
+  if (window.AchadosIcons) {
+    return AchadosIcons.category((c && (c.id || c.icon)) || 'outros');
+  }
+  return '';
+}
+
+function uiIcon(name) {
+  if (window.AchadosIcons) return AchadosIcons.svg(name);
+  return '';
+}
 
 async function fetchCatalog() {
   try {
@@ -55,7 +67,7 @@ const AchadosPublic = {
     const catalog = await fetchCatalog();
     grid.innerHTML = catalog.categories.map(c => `
       <a href="pesquisar.html?category=${encodeURIComponent(c.id)}" class="card-category">
-        <span class="icon">${c.icon || '📦'}</span>
+        <span class="icon">${categoryIcon(c)}</span>
         <span>${c.name}</span>
       </a>
     `).join('');
@@ -408,7 +420,7 @@ const AchadosPublic = {
       if (items.length === 0) {
         area.innerHTML = `
           <div class="state-box">
-            <div class="icon">📭</div>
+            <div class="icon">${uiIcon('empty')}</div>
             <p>Nenhum resultado encontrado com estes filtros.</p>
             <p style="font-size:0.85rem;margin-top:0.5rem;">Tente alargar a pesquisa ou registe um objecto encontrado.</p>
           </div>`;
@@ -428,12 +440,12 @@ const AchadosPublic = {
                 ${statusBadge(it.status)}
               </div>
               <div class="meta">
-                <span>📍 ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
-                ${it.modelo ? `<span>📱 ${escapeHtml(it.modelo)}</span>` : ''}
-                ${it.deixei ? `<span>📌 ${escapeHtml(it.deixei)}</span>` : ''}
-                <span>📅 ${escapeHtml(it.found_date_approx || '')}</span>
-                ${it.partner_name ? `<span>🏛️ ${escapeHtml(it.partner_name)}</span>` : ''}
-                <span>🔖 <code>${escapeHtml(it.public_code || '')}</code></span>
+                <span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
+                ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} ${escapeHtml(it.modelo)}</span>` : ''}
+                ${it.deixei ? `<span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.deixei)}</span>` : ''}
+                <span class="meta-with-icon">${uiIcon('calendar')} ${escapeHtml(it.found_date_approx || '')}</span>
+                ${it.partner_name ? `<span class="meta-with-icon">${uiIcon('building')} ${escapeHtml(it.partner_name)}</span>` : ''}
+                <span class="meta-with-icon">${uiIcon('tag')} <code>${escapeHtml(it.public_code || '')}</code></span>
               </div>
               ${it.claimable ? `
                 <div style="margin-top:0.75rem;">
@@ -558,7 +570,7 @@ const AchadosPublic = {
 
         panel.innerHTML = `
           <div class="form-card" style="text-align:center;">
-            <div style="font-size:2rem;margin-bottom:0.5rem;">✅</div>
+            <div class="icon icon-success">${uiIcon('check')}</div>
             <h2 style="font-size:1.15rem;margin-bottom:0.5rem;">Reclamação enviada</h2>
             <p style="color:var(--color-gray-500);font-size:0.95rem;margin-bottom:1.25rem;">${escapeHtml(data.message || 'O posto irá analisar.')}</p>
             <div style="border-top:1px solid #e5e7eb;padding-top:1rem;text-align:left;">
