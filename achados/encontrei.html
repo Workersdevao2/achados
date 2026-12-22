@@ -43,124 +43,190 @@
       Registe apenas o necessário. Nunca coloque números de documentos, nomes completos ou fotografias legíveis de BI/cartões.
     </p>
 
-    <div class="alert alert-warning">
-      O registo online <strong>não substitui</strong> a entrega física. Até à confirmação da instituição, o anúncio aparece como “Entrega pendente”.
+    <div class="alert alert-warning" id="foundTopAlert">
+      O registo online <strong>não substitui</strong> a entrega física. Prefira deixar o objecto num local público (farmácia, loja, escola, posto de parceiro, etc.). Pode registar mesmo que o objecto ainda esteja consigo.
     </div>
 
     <div id="formContainer">
       <form class="form-card" id="foundForm" novalidate>
-        <div class="form-group">
-          <label for="category">Categoria *</label>
-          <select id="category" name="category" class="form-control" required>
-            <option value="">Seleccione...</option>
-          </select>
-        </div>
 
-        
-        <div id="peopleFields" style="display:none;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;padding:1rem;margin-bottom:1rem;">
-          <p style="font-size:0.9rem;margin-bottom:0.75rem;color:#7f1d1d;">
-            <strong>Dados sensíveis (criança / pessoa)</strong> — não são mostrados publicamente. Apenas nome + alcunha aparecem de forma limitada na pesquisa.
-          </p>
+        <!-- 1. O que encontrou -->
+        <fieldset style="border:none;padding:0;margin:0 0 1.25rem;">
+          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">1. O que encontrou</legend>
+
           <div class="form-group">
-            <label for="pd_first_name">Primeiro nome</label>
-            <input type="text" id="pd_first_name" class="form-control" maxlength="80" placeholder="Ex: João" />
+            <label for="category">Categoria *</label>
+            <select id="category" name="category" class="form-control" required>
+              <option value="">Seleccione...</option>
+            </select>
           </div>
+
+          <div id="peopleFields" style="display:none;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;padding:1rem;margin-bottom:1rem;">
+            <p style="font-size:0.9rem;margin-bottom:0.75rem;color:#7f1d1d;">
+              <strong>Dados sensíveis (criança / pessoa)</strong> — não são mostrados publicamente. Apenas nome + alcunha aparecem de forma limitada na pesquisa.
+            </p>
+            <div class="form-group">
+              <label for="pd_first_name">Primeiro nome</label>
+              <input type="text" id="pd_first_name" class="form-control" maxlength="80" placeholder="Ex: João" />
+            </div>
+            <div class="form-group">
+              <label for="pd_last_name">Apelido</label>
+              <input type="text" id="pd_last_name" class="form-control" maxlength="80" placeholder="Ex: Manuel" />
+            </div>
+            <div class="form-group">
+              <label for="pd_nickname">Alcunha / nome pelo qual é conhecido(a)</label>
+              <input type="text" id="pd_nickname" class="form-control" maxlength="80" placeholder="Ex: Joca" />
+            </div>
+            <div class="form-group">
+              <label for="pd_approx_age">Idade aproximada</label>
+              <input type="text" id="pd_approx_age" class="form-control" maxlength="40" placeholder="Ex: 7 anos / cerca de 30" />
+            </div>
+            <div class="form-group">
+              <label for="pd_father_contact">Contacto do pai / responsável (privado)</label>
+              <input type="text" id="pd_father_contact" class="form-control" maxlength="120" placeholder="Telefone — nunca público" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="pd_notes">Notas privadas (opcional)</label>
+              <textarea id="pd_notes" class="form-control" rows="2" maxlength="300" placeholder="Detalhes úteis só para o posto"></textarea>
+            </div>
+          </div>
+
           <div class="form-group">
-            <label for="pd_last_name">Apelido</label>
-            <input type="text" id="pd_last_name" class="form-control" maxlength="80" placeholder="Ex: Manuel" />
+            <label for="description_public">Descrição pública (segura) *</label>
+            <textarea id="description_public" name="description_public" class="form-control" required
+              placeholder="Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha..."></textarea>
+            <p id="descriptionHint" class="hint">Não escreva números de documentos, nomes ou dados sensíveis.</p>
           </div>
+
+          <div id="objectOnlyFields">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="modelo">Modelo</label>
+              <input type="text" id="modelo" name="modelo" class="form-control"
+                placeholder="Ex: iPhone 13, Samsung A14, carteira de couro..." />
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- 2. Onde encontrou -->
+        <fieldset style="border:none;padding:0;margin:0 0 1.25rem;">
+          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">2. Onde encontrou</legend>
+
           <div class="form-group">
-            <label for="pd_nickname">Alcunha / nome pelo qual é conhecido(a)</label>
-            <input type="text" id="pd_nickname" class="form-control" maxlength="80" placeholder="Ex: Joca" />
+            <label for="zone">Zona / Bairro onde encontrou *</label>
+            <input type="text" id="zone" name="zone" class="form-control" required placeholder="Ex: Talatona, Maianga, Viana..." />
           </div>
+
           <div class="form-group">
-            <label for="pd_approx_age">Idade aproximada</label>
-            <input type="text" id="pd_approx_age" class="form-control" maxlength="40" placeholder="Ex: 7 anos / cerca de 30" />
+            <label for="municipio">Município *</label>
+            <input type="text" id="municipio" name="municipio" class="form-control" required placeholder="Ex: Belas, Luanda, Cacuaco..." />
           </div>
+
           <div class="form-group">
-            <label for="pd_father_contact">Contacto do pai / responsável (privado)</label>
-            <input type="text" id="pd_father_contact" class="form-control" maxlength="120" placeholder="Telefone — nunca público" />
+            <label for="provincia">Província</label>
+            <input type="text" id="provincia" name="provincia" class="form-control" value="Luanda" />
           </div>
+
           <div class="form-group" style="margin-bottom:0;">
-            <label for="pd_notes">Notas privadas (opcional)</label>
-            <textarea id="pd_notes" class="form-control" rows="2" maxlength="300" placeholder="Detalhes úteis só para o posto"></textarea>
+            <label for="found_date_approx">Data aproximada do encontro *</label>
+            <input type="date" id="found_date_approx" name="found_date_approx" class="form-control" required />
           </div>
-        </div>
+        </fieldset>
 
-        <div class="form-group">
-          <label for="description_public">Descrição pública (segura) *</label>
-          <textarea id="description_public" name="description_public" class="form-control" required
-            placeholder="Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha..."></textarea>
-          <p id="descriptionHint" class="hint">Não escreva números de documentos, nomes ou dados sensíveis.</p>
-        </div>
+        <!-- 3. Situação actual -->
+        <fieldset style="border:none;padding:0;margin:0 0 1.25rem;">
+          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">3. Situação actual do objecto *</legend>
 
-        <div id="objectOnlyFields">
+          <div class="form-group" style="margin-bottom:0;">
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+              <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
+                <input type="radio" name="situation" id="sit_with_me" value="with_finder" checked style="margin-top:0.2rem;" />
+                <span>Ainda está comigo</span>
+              </label>
+              <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
+                <input type="radio" name="situation" id="sit_public" value="public" style="margin-top:0.2rem;" />
+                <span>Já deixei (ou vou deixar) num local público</span>
+              </label>
+              <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:500;cursor:pointer;">
+                <input type="radio" name="situation" id="sit_partner" value="partner" style="margin-top:0.2rem;" />
+                <span>Já entreguei (ou vou entregar) num posto parceiro</span>
+              </label>
+            </div>
+            <p class="hint" style="margin-top:0.5rem;">Prefira locais públicos (farmácia 24h, loja, escola, esquadra parceira…). Evite ficar com o objecto.</p>
+          </div>
+        </fieldset>
+
+        <!-- 4. Onde entregar / deixou -->
+        <fieldset id="deliverySection" style="border:none;padding:0;margin:0 0 1.25rem;display:none;">
+          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">4. Onde vai entregar / já entregou</legend>
+
+          <!-- Partner mode -->
+          <div id="partnerFields" style="display:none;">
+            <div id="partnerEmptyNotice" class="alert alert-warning" style="display:none;margin-bottom:0.75rem;">
+              Ainda não há postos parceiros registados. Deixe o objecto num local público adequado e registe o sítio no formulário (escolha “local público” acima).
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="partner_id">Ponto de entrega parceiro</label>
+              <select id="partner_id" name="partner_id" class="form-control">
+                <option value="">Seleccione um posto (opcional)...</option>
+              </select>
+              <p id="partnerHint" class="hint">Se escolher um posto, entregue o objecto físico lá e mostre o código de registo.</p>
+            </div>
+          </div>
+
+          <!-- Public place mode -->
+          <div id="publicPlaceFields" style="display:none;">
+            <div class="form-group">
+              <label for="public_place_name">Nome do local</label>
+              <input type="text" id="public_place_name" class="form-control" maxlength="120"
+                placeholder="Ex: Farmácia X, Escola Y, Loja Z, supermercado..." />
+            </div>
+            <div class="form-group">
+              <label for="public_place_address">Morada / como encontrar</label>
+              <input type="text" id="public_place_address" class="form-control" maxlength="200"
+                placeholder="Ex: Rua …, perto do …, balcão principal" />
+            </div>
+            <div class="form-group">
+              <label for="received_by">Quem recebeu (nome da pessoa)</label>
+              <input type="text" id="received_by" class="form-control" maxlength="80"
+                placeholder="Ex: farmacêutico Adão, segurança Maria..." />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="facade_photo">Foto da fachada do local (opcional)</label>
+              <input type="file" id="facade_photo" class="form-control" accept="image/*" />
+              <p class="hint">Ajuda a identificar o sítio. Não é obrigatória.</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- 5. Contacto + validação -->
+        <fieldset style="border:none;padding:0;margin:0 0 0.5rem;">
+          <legend style="font-weight:700;font-size:1rem;margin-bottom:0.75rem;color:var(--color-gray-800);">5. Contacto e validação</legend>
+
           <div class="form-group">
-            <label for="modelo">Modelo</label>
-            <input type="text" id="modelo" name="modelo" class="form-control"
-              placeholder="Ex: iPhone 13, Samsung A14, carteira de couro..." />
+            <label for="finder_contact">O seu contacto (telefone ou e-mail) *</label>
+            <input type="text" id="finder_contact" name="finder_contact" class="form-control" required
+              placeholder="Só para a equipa / posto poder contactá-lo se necessário" />
+            <p class="hint">Este dado nunca aparece publicamente.</p>
           </div>
 
           <div class="form-group">
-            <label for="deixei">Situação actual do objecto (opcional)</label>
-            <input type="text" id="deixei" name="deixei" class="form-control"
-              placeholder="Ex: ainda está comigo, deixei no balcão do supermercado, na paragem de táxi…" />
-            <p class="hint">Não é o posto parceiro — esse escolhe abaixo.</p>
+            <label for="photo">Fotografia do objecto (opcional)</label>
+            <input type="file" id="photo" name="photo" class="form-control" accept="image/*" />
+            <p id="photoHint" class="hint">Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.</p>
           </div>
-        </div>
 
-        <div class="form-group">
-          <label for="zone">Zona / Bairro onde encontrou *</label>
-          <input type="text" id="zone" name="zone" class="form-control" required placeholder="Ex: Talatona, Maianga, Viana..." />
-        </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Perguntas de validação (privadas, opcional)</label>
+            <p id="vqHint" class="hint" style="margin-bottom:0.5rem;">Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas.</p>
+            <input type="text" id="vq1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Qual a cor da capa?" />
+            <input type="text" id="vq2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Últimos 4 dígitos do número?" />
+            <input type="text" id="vq3" class="form-control" maxlength="120" placeholder="Ex: O que estava dentro?" />
+          </div>
+        </fieldset>
 
-        <div class="form-group">
-          <label for="municipio">Município *</label>
-          <input type="text" id="municipio" name="municipio" class="form-control" required placeholder="Ex: Belas, Luanda, Cacuaco..." />
-        </div>
+        <div id="formMessage" style="margin-top:1rem;"></div>
 
-        <div class="form-group">
-          <label for="provincia">Província</label>
-          <input type="text" id="provincia" name="provincia" class="form-control" value="Luanda" />
-        </div>
-
-        <div class="form-group">
-          <label for="found_date_approx">Data aproximada do encontro *</label>
-          <input type="date" id="found_date_approx" name="found_date_approx" class="form-control" required />
-        </div>
-
-        <div class="form-group">
-          <label for="partner_id">Ponto de entrega parceiro *</label>
-          <select id="partner_id" name="partner_id" class="form-control" required>
-            <option value="">Seleccione um posto...</option>
-          </select>
-          <p id="partnerHint" class="hint">É para este local que deve entregar o objecto físico.</p>
-        </div>
-
-        <div class="form-group">
-          <label for="finder_contact">O seu contacto (telefone ou e-mail) *</label>
-          <input type="text" id="finder_contact" name="finder_contact" class="form-control" required
-            placeholder="Só para a equipa / posto poder contactá-lo se necessário" />
-          <p class="hint">Este dado nunca aparece publicamente.</p>
-        </div>
-
-        <div class="form-group">
-          <label for="photo">Fotografia (opcional)</label>
-          <input type="file" id="photo" name="photo" class="form-control" accept="image/*" />
-          <p id="photoHint" class="hint">Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.</p>
-        </div>
-
-        <div class="form-group">
-          <label>Perguntas de validação (privadas, opcional)</label>
-          <p id="vqHint" class="hint" style="margin-bottom:0.5rem;">Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas. O posto pode alterá-las ao receber o objecto.</p>
-          <input type="text" id="vq1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Qual a cor da capa?" />
-          <input type="text" id="vq2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Últimos 4 dígitos do número?" />
-          <input type="text" id="vq3" class="form-control" maxlength="120" placeholder="Ex: O que estava dentro?" />
-        </div>
-
-        <div id="formMessage"></div>
-
-        <div class="form-actions">
+        <div class="form-actions" style="margin-top:1.25rem;">
           <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Registar achado</button>
         </div>
       </form>
@@ -174,12 +240,11 @@
           O seu código de registo é:
         </p>
         <p style="font-size:1.75rem;font-weight:800;color:var(--color-primary);letter-spacing:0.05em;" id="publicCode"></p>
-        <p style="font-size:0.9rem;color:var(--color-gray-500);margin:1rem 0;">
-          Guarde este código. Entregue o objecto físico no posto escolhido e mostre o código.
+        <p id="successHint" style="font-size:0.9rem;color:var(--color-gray-500);margin:1rem 0;">
+          Guarde este código.
         </p>
-        <div class="alert alert-info" style="text-align:left;">
-          Estado actual: <strong>Entrega pendente</strong><br />
-          O anúncio só passa a “Recebido no posto” depois da confirmação da instituição.
+        <div class="alert alert-info" style="text-align:left;" id="successStatusBox">
+          Estado actual: <strong id="successStatus">—</strong>
         </div>
         <a href="index.html" class="btn btn-primary" style="margin-top:1rem;">Voltar ao início</a>
       </div>

@@ -20,11 +20,7 @@ const DEMO_CATALOG = {
     { id: 'crianca', name: 'Criança perdida', icon: '🧒' },
     { id: 'pessoa', name: 'Pessoa perdida (adulto)', icon: '🧑' }
   ],
-  partners: [
-    { id: 'p1', name: 'Esquadra da Polícia – Talatona', type: 'esquadra', municipio: 'Belas', address: 'Talatona' },
-    { id: 'p2', name: 'Bombeiros – Maianga', type: 'bombeiros', municipio: 'Luanda', address: 'Maianga' },
-    { id: 'p3', name: 'Administração Municipal – Viana', type: 'admin', municipio: 'Viana', address: 'Viana' }
-  ]
+  partners: []
 };
 
 async function fetchCatalog() {
@@ -41,6 +37,8 @@ async function fetchCatalog() {
 function statusBadge(status) {
   const map = {
     'Entrega pendente': 'badge-pendente',
+    'Sem posto parceiro': 'badge-sem-posto',
+    'Ainda com o encontrador': 'badge-com-finder',
     'Recebido no posto': 'badge-recebido',
     'Em validação': 'badge-validacao',
     'Devolvido': 'badge-devolvido',
@@ -75,12 +73,26 @@ const AchadosPublic = {
       catSelect.appendChild(opt);
     });
 
-    catalog.partners.forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = `${p.name} (${p.municipio})`;
-      partnerSelect.appendChild(opt);
-    });
+    if (partnerSelect) {
+      const partners = catalog.partners || [];
+      const partnerHintEl = document.getElementById('partnerHint');
+      const partnerEmptyNotice = document.getElementById('partnerEmptyNotice');
+      if (partners.length === 0) {
+        partnerSelect.innerHTML = '<option value="">Nenhum posto parceiro disponível ainda</option>';
+        partnerSelect.disabled = true;
+        if (partnerEmptyNotice) partnerEmptyNotice.style.display = 'block';
+        if (partnerHintEl) {
+          partnerHintEl.textContent = 'Ainda não há postos parceiros registados. Deixe o objecto num local público adequado e registe o sítio no formulário.';
+        }
+      } else {
+        partners.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.name} (${p.municipio})`;
+          partnerSelect.appendChild(opt);
+        });
+      }
+    }
 
     // Default date = today
     const dateInput = document.getElementById('found_date_approx');
@@ -106,9 +118,9 @@ const AchadosPublic = {
         intro: 'Registe apenas o necessário. Nunca coloque números de documentos, nomes completos ou fotografias legíveis de BI/cartões.',
         descPlaceholder: 'Ex: Carteira preta, Mochila azul, Telemóvel preto com capa vermelha...',
         descHint: 'Não escreva números de documentos, nomes ou dados sensíveis.',
-        partnerHint: 'É para este local que deve entregar o objecto físico.',
+        partnerHint: 'Se escolher um posto, entregue o objecto físico lá e mostre o código de registo.',
         photoHint: 'Apenas fotos genéricas (ex: mochila azul). Nunca documentos legíveis.',
-        vqHint: 'Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas. O posto pode alterá-las ao receber o objecto.',
+        vqHint: 'Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas.',
         vq1: 'Ex: Qual a cor da capa?',
         vq2: 'Ex: Últimos 4 dígitos do número?',
         vq3: 'Ex: O que estava dentro?'
@@ -148,6 +160,58 @@ const AchadosPublic = {
     catSelect.addEventListener('change', togglePeopleFields);
     togglePeopleFields();
 
+    // Situation / delivery mode UI
+    const deliverySection = document.getElementById('deliverySection');
+    const partnerFields = document.getElementById('partnerFields');
+    const publicPlaceFields = document.getElementById('publicPlaceFields');
+
+    const updateDeliveryUI = () => {
+      const sit = document.querySelector('input[name="situation"]:checked')?.value || 'with_finder';
+      if (deliverySection) deliverySection.style.display = sit === 'with_finder' ? 'none' : 'block';
+      if (partnerFields) partnerFields.style.display = sit === 'partner' ? 'block' : 'none';
+      if (publicPlaceFields) publicPlaceFields.style.display = sit === 'public' ? 'block' : 'none';
+    };
+    document.querySelectorAll('input[name="situation"]').forEach((el) => {
+      el.addEventListener('change', updateDeliveryUI);
+    });
+    updateDeliveryUI();
+
+    async function uploadImage(file) {
+      if (!file) return null;
+      if (file.size > 5 * 1024 * 1024) throw new Error('A fotografia deve ter menos de 5 MB.');
+      if (!file.type.startsWith('image/')) throw new Error('Apenas imagens são permitidas.');
+
+      const signRes = await fetch(`${API_BASE}/cloudinary/sign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const signData = await signRes.json().catch(() => ({}));
+      if (!signRes.ok || !signData.ok || !signData.signature) {
+        throw new Error(signData.error || 'Não foi possível autorizar o upload da fotografia.');
+      }
+
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('api_key', signData.api_key);
+      fd.append('timestamp', String(signData.timestamp));
+      fd.append('signature', signData.signature);
+      fd.append('folder', signData.folder);
+
+      const cloudName = signData.cloud_name || 'cbr4gsjm';
+      const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: 'POST',
+        body: fd
+      });
+      if (!upRes.ok) {
+        const errBody = await upRes.json().catch(() => ({}));
+        throw new Error(errBody.error?.message || 'Falha no upload da fotografia');
+      }
+      const upData = await upRes.json();
+      if (!upData.secure_url) throw new Error('Resposta inválida do serviço de imagens');
+      return upData.secure_url;
+    }
+
     const form = document.getElementById('foundForm');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -172,6 +236,26 @@ const AchadosPublic = {
         notes: (document.getElementById('pd_notes')?.value || '').trim()
       } : null;
 
+      const situation = document.querySelector('input[name="situation"]:checked')?.value || 'with_finder';
+      const partnerId = (form.partner_id?.value || '').trim() || null;
+      const publicPlaceName = (document.getElementById('public_place_name')?.value || '').trim();
+      const publicPlaceAddress = (document.getElementById('public_place_address')?.value || '').trim();
+      const receivedBy = (document.getElementById('received_by')?.value || '').trim();
+
+      // Build human-readable deixei from situation + optional details
+      let deixei = '';
+      if (situation === 'with_finder') {
+        deixei = 'Ainda está comigo';
+      } else if (situation === 'public') {
+        const parts = ['Local público'];
+        if (publicPlaceName) parts.push(publicPlaceName);
+        if (publicPlaceAddress) parts.push(publicPlaceAddress);
+        if (receivedBy) parts.push('Recebido por: ' + receivedBy);
+        deixei = parts.join(' — ');
+      } else if (situation === 'partner') {
+        deixei = partnerId ? 'Posto parceiro seleccionado' : 'Entrega em posto parceiro';
+      }
+
       const payload = {
         type: 'found',
         category: form.category.value,
@@ -179,17 +263,21 @@ const AchadosPublic = {
         zone: form.zone.value.trim(),
         municipio: form.municipio.value.trim(),
         modelo: (form.modelo?.value || '').trim(),
-        deixei: (form.deixei?.value || '').trim(),
+        deixei,
         provincia: form.provincia.value.trim() || 'Luanda',
         found_date_approx: form.found_date_approx.value,
-        partner_id: form.partner_id.value,
+        partner_id: situation === 'partner' ? partnerId : null,
+        delivery_mode: situation,
+        public_place_name: situation === 'public' ? publicPlaceName : '',
+        public_place_address: situation === 'public' ? publicPlaceAddress : '',
+        received_by: situation === 'public' ? receivedBy : '',
         finder_contact: form.finder_contact.value.trim(),
         validation_questions,
         private_data
       };
 
-      // Basic client validation
-      if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.partner_id || !payload.finder_contact) {
+      // Basic client validation — partner no longer required
+      if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.finder_contact) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
@@ -203,49 +291,16 @@ const AchadosPublic = {
       }
 
       try {
-        // Optional photo: Worker signs → browser uploads directly to Cloudinary
-        let photo_urls = [];
-        const fileInput = document.getElementById('photo');
-        if (fileInput.files && fileInput.files[0]) {
-          const file = fileInput.files[0];
-          if (file.size > 5 * 1024 * 1024) {
-            throw new Error('A fotografia deve ter menos de 5 MB.');
-          }
-          if (!file.type.startsWith('image/')) {
-            throw new Error('Apenas imagens são permitidas.');
-          }
-
-          const signRes = await fetch(`${API_BASE}/cloudinary/sign`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({})
-          });
-          const signData = await signRes.json().catch(() => ({}));
-          if (!signRes.ok || !signData.ok || !signData.signature) {
-            throw new Error(signData.error || 'Não foi possível autorizar o upload da fotografia.');
-          }
-
-          const fd = new FormData();
-          fd.append('file', file);
-          fd.append('api_key', signData.api_key);
-          fd.append('timestamp', String(signData.timestamp));
-          fd.append('signature', signData.signature);
-          fd.append('folder', signData.folder);
-
-          const cloudName = signData.cloud_name || 'cbr4gsjm';
-          const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-            method: 'POST',
-            body: fd
-          });
-          if (!upRes.ok) {
-            const errBody = await upRes.json().catch(() => ({}));
-            throw new Error(errBody.error?.message || 'Falha no upload da fotografia');
-          }
-          const upData = await upRes.json();
-          if (!upData.secure_url) {
-            throw new Error('Resposta inválida do serviço de imagens');
-          }
-          photo_urls = [upData.secure_url];
+        const photo_urls = [];
+        const objectFile = document.getElementById('photo')?.files?.[0];
+        if (objectFile) {
+          const url = await uploadImage(objectFile);
+          if (url) photo_urls.push(url);
+        }
+        const facadeFile = document.getElementById('facade_photo')?.files?.[0];
+        if (facadeFile && situation === 'public') {
+          const url = await uploadImage(facadeFile);
+          if (url) photo_urls.push(url);
         }
 
         payload.photo_urls = photo_urls;
@@ -265,6 +320,19 @@ const AchadosPublic = {
         document.getElementById('formContainer').style.display = 'none';
         document.getElementById('successContainer').style.display = 'block';
         document.getElementById('publicCode').textContent = data.public_code;
+
+        const statusEl = document.getElementById('successStatus');
+        const hintEl = document.getElementById('successHint');
+        if (statusEl) statusEl.textContent = data.status || '—';
+        if (hintEl) {
+          if (data.status === 'Entrega pendente') {
+            hintEl.textContent = 'Guarde este código. Entregue o objecto físico no posto escolhido e mostre o código.';
+          } else if (data.status === 'Sem posto parceiro') {
+            hintEl.textContent = 'Guarde este código. O objecto ficou num local público — a equipa / dono poderá usar estes detalhes.';
+          } else {
+            hintEl.textContent = 'Guarde este código. Quando deixar o objecto num local público ou posto, actualize a situação se possível.';
+          }
+        }
       } catch (err) {
         console.error(err);
         msg.innerHTML = `<div class="alert alert-danger">${err.message || 'Erro de rede. Tente novamente.'}</div>`;
@@ -273,6 +341,7 @@ const AchadosPublic = {
       }
     });
   },
+
 
   async initSearchPage() {
     const catalog = await fetchCatalog();
@@ -546,7 +615,14 @@ const AchadosPublic = {
     const el = document.getElementById('partnersList');
     const catalog = await fetchCatalog();
     if (!catalog.partners || catalog.partners.length === 0) {
-      el.innerHTML = `<div class="state-box"><p>Ainda não há postos parceiros públicos.</p></div>`;
+      el.innerHTML = `
+        <div class="state-box" style="text-align:left;max-width:36rem;">
+          <p style="font-weight:700;margin-bottom:0.5rem;">Ainda não há postos parceiros registados</p>
+          <p style="color:var(--color-gray-700);margin-bottom:0.75rem;">
+            Deixe o objecto num local público adequado (farmácia, loja, escola, etc.) e registe o sítio no formulário
+            <a href="encontrei.html">Encontrei</a>. Os pontos de entrega parceiros estarão disponíveis em breve.
+          </p>
+        </div>`;
       return;
     }
     el.innerHTML = `

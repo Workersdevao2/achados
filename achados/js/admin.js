@@ -7,6 +7,8 @@ const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.worke
 
 const STATUS_OPTIONS = [
   'Entrega pendente',
+  'Sem posto parceiro',
+  'Ainda com o encontrador',
   'Recebido no posto',
   'Em validação',
   'Devolvido',
@@ -15,6 +17,8 @@ const STATUS_OPTIONS = [
 
 const badgeClass = {
   'Entrega pendente': 'badge-pendente',
+  'Sem posto parceiro': 'badge-sem-posto',
+  'Ainda com o encontrador': 'badge-com-finder',
   'Recebido no posto': 'badge-recebido',
   'Em validação': 'badge-validacao',
   'Devolvido': 'badge-devolvido',

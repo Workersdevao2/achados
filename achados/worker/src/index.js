@@ -21,6 +21,8 @@ const CORS = {
 
 const ALLOWED_STATUSES = [
   'Entrega pendente',
+  'Sem posto parceiro',
+  'Ainda com o encontrador',
   'Recebido no posto',
   'Em validação',
   'Devolvido',
@@ -190,15 +192,43 @@ async function handleSubmit(request, env) {
     deixei = '',
     provincia = 'Luanda',
     found_date_approx,
-    partner_id,
+    partner_id = null,
+    delivery_mode = '',
+    public_place_name = '',
+    public_place_address = '',
+    received_by = '',
     finder_contact,
     photo_urls = [],
     validation_questions = [],
     private_data = null
   } = body;
 
-  if (!category || !description_public || !zone || !municipio || !partner_id || !finder_contact) {
+  if (!category || !description_public || !zone || !municipio || !finder_contact) {
     return error('Campos obrigatórios em falta');
+  }
+
+  // Honest status from delivery situation (partner optional)
+  const mode = String(delivery_mode || '').trim();
+  let itemStatus = 'Ainda com o encontrador';
+  let partnerIdValue = null;
+  if (mode === 'partner') {
+    partnerIdValue = partner_id ? String(partner_id).trim() : null;
+    itemStatus = partnerIdValue ? 'Entrega pendente' : 'Sem posto parceiro';
+  } else if (mode === 'public') {
+    itemStatus = 'Sem posto parceiro';
+  } else {
+    // with_finder or unknown
+    itemStatus = 'Ainda com o encontrador';
+  }
+
+  // Enrich deixei with public-place details when provided
+  let deixeiValue = String(deixei || '').trim();
+  if (mode === 'public' && !deixeiValue) {
+    const parts = ['Local público'];
+    if (public_place_name) parts.push(String(public_place_name).trim());
+    if (public_place_address) parts.push(String(public_place_address).trim());
+    if (received_by) parts.push('Recebido por: ' + String(received_by).trim());
+    deixeiValue = parts.join(' — ');
   }
 
   const isPeople = PEOPLE_CATEGORIES.includes(category);
@@ -245,22 +275,28 @@ async function handleSubmit(request, env) {
       id, public_code, category, description_public, zone, municipio, modelo, deixei, provincia,
       found_date_approx, photo_urls_json, status, partner_id, finder_contact,
       validation_questions_json, private_data_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega pendente', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
-    (modelo || '').trim() || null, (deixei || '').trim() || null,
+    (modelo || '').trim() || null, deixeiValue || null,
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
-    partner_id, finder_contact.trim(), JSON.stringify(questions),
+    itemStatus, partnerIdValue, finder_contact.trim(), JSON.stringify(questions),
     JSON.stringify(privatePayload)
   ).run();
+
+  const messages = {
+    'Entrega pendente': isPeople
+      ? 'Registo criado. Entregue a informação / fotografia no posto escolhido se aplicável.'
+      : 'Registo criado. Entregue o objecto físico no posto escolhido.',
+    'Sem posto parceiro': 'Registo criado. Objecto em local público (sem posto parceiro).',
+    'Ainda com o encontrador': 'Registo criado. Objecto ainda consigo — deixe-o num local público quando puder.'
+  };
 
   return json({
     ok: true,
     public_code,
-    status: 'Entrega pendente',
-    message: isPeople
-      ? 'Registo criado. Entregue a informação / fotografia no posto escolhido se aplicável.'
-      : 'Registo criado. Entregue o objecto físico no posto escolhido.'
+    status: itemStatus,
+    message: messages[itemStatus] || 'Registo criado.'
   });
 }
 
@@ -281,7 +317,7 @@ async function handlePublicItems(url, env) {
     FROM items i
     LEFT JOIN partners p ON p.id = i.partner_id
     WHERE i.deleted_at IS NULL
-      AND i.status IN ('Entrega pendente', 'Recebido no posto', 'Em validação')
+      AND i.status IN ('Entrega pendente', 'Sem posto parceiro', 'Ainda com o encontrador', 'Recebido no posto', 'Em validação')
   `;
   const params = [];
 

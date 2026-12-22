@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS items (
   provincia TEXT DEFAULT 'Luanda',
   found_date_approx TEXT,
   photo_urls_json TEXT DEFAULT '[]',
-  status TEXT DEFAULT 'Entrega pendente',  -- Entrega pendente | Recebido no posto | Em validação | Devolvido | Encerrado
-  partner_id TEXT,
+  status TEXT DEFAULT 'Entrega pendente',  -- Entrega pendente | Sem posto parceiro | Ainda com o encontrador | Recebido no posto | Em validação | Devolvido | Encerrado
+  partner_id TEXT,                  -- optional; null when no partner chosen
   finder_contact TEXT,          -- private
   validation_questions_json TEXT DEFAULT '[]',  -- private; array of short strings
   private_data_json TEXT DEFAULT '{}',      -- Phase 3: children/people private fields (never public)
@@ -85,11 +85,7 @@ CREATE TABLE IF NOT EXISTS points_ledger (
 CREATE INDEX IF NOT EXISTS idx_points_finder ON points_ledger(finder_contact);
 CREATE INDEX IF NOT EXISTS idx_points_created ON points_ledger(created_at);
 
--- Seed a few demo partners (tokens are simple for Phase 1 – change in production)
-INSERT OR IGNORE INTO partners (id, name, type, address, municipio, provincia, api_token_hash, status) VALUES
-('p1', 'Esquadra da Polícia – Talatona', 'esquadra', 'Talatona', 'Belas', 'Luanda', 'demo-token-talatona-2026', 'active'),
-('p2', 'Bombeiros – Maianga', 'bombeiros', 'Maianga', 'Luanda', 'Luanda', 'demo-token-maianga-2026', 'active'),
-('p3', 'Administração Municipal – Viana', 'admin', 'Viana', 'Viana', 'Luanda', 'demo-token-viana-2026', 'active');
+-- No demo partners. Real partners are created via partner self-registration + admin approval.
 
 -- ============================================================
 -- Phase 3 additive migration (children / people / 7-day hold / donations)

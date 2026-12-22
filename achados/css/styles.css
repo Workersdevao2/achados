@@ -321,6 +321,8 @@ main {
 }
 
 .badge-pendente { background: #FEF3C7; color: #92400E; }
+.badge-sem-posto { background: #FFEDD5; color: #9A3412; }
+.badge-com-finder { background: #F3E8FF; color: #6B21A8; }
 .badge-recebido { background: #D1FAE5; color: #065F46; }
 .badge-validacao { background: #DBEAFE; color: #1E40AF; }
 .badge-devolvido { background: #E0E7FF; color: #3730A3; }
