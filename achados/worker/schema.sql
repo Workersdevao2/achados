@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS claims (
   answers_json TEXT DEFAULT '[]',   -- private; parallel to validation_questions
   status TEXT DEFAULT 'pendente',   -- pendente | em_analise | aceite | rejeitado
   partner_note TEXT,
+  archived_at TEXT,                 -- admin archive; hidden from default list
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (item_id) REFERENCES items(id)
@@ -110,6 +111,7 @@ CREATE TABLE IF NOT EXISTS donations_intent (
   public_code TEXT,
   contact TEXT,
   amount_note TEXT,
+  handled_at TEXT,              -- admin marked as treated / contacted
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -149,3 +151,12 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 -- ============================================================
 ALTER TABLE items ADD COLUMN modelo TEXT;
 ALTER TABLE items ADD COLUMN deixei TEXT;
+
+-- ============================================================
+-- Admin actions: donation handled + claim archive
+-- Run once on existing D1. Ignore "duplicate column" errors.
+-- ============================================================
+ALTER TABLE donations_intent ADD COLUMN handled_at TEXT;
+ALTER TABLE claims ADD COLUMN archived_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_claims_archived ON claims(archived_at);
+CREATE INDEX IF NOT EXISTS idx_donations_handled ON donations_intent(handled_at);

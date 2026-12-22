@@ -112,15 +112,21 @@
         </div>
 
         <div id="tabClaims" style="display:none;">
-          <div class="form-group" style="max-width:280px;margin-bottom:1rem;">
-            <label for="claimStatusFilter">Filtrar reclamações</label>
-            <select id="claimStatusFilter" class="form-control">
-              <option value="">Todas</option>
-              <option value="pendente">pendente</option>
-              <option value="em_analise">em_analise</option>
-              <option value="aceite">aceite</option>
-              <option value="rejeitado">rejeitado</option>
-            </select>
+          <div class="admin-filters" style="display:flex;flex-wrap:wrap;gap:0.75rem 1.25rem;align-items:flex-end;margin-bottom:1rem;">
+            <div class="form-group" style="max-width:280px;margin-bottom:0;">
+              <label for="claimStatusFilter">Filtrar reclamações</label>
+              <select id="claimStatusFilter" class="form-control">
+                <option value="">Todas</option>
+                <option value="pendente">pendente</option>
+                <option value="em_analise">em_analise</option>
+                <option value="aceite">aceite</option>
+                <option value="rejeitado">rejeitado</option>
+              </select>
+            </div>
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.9rem;cursor:pointer;margin-bottom:0.35rem;">
+              <input type="checkbox" id="includeArchivedClaims" />
+              Incluir arquivadas
+            </label>
           </div>
           <div id="claimsList">
             <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
@@ -156,11 +162,11 @@
     <p>© 2026 Achados AO · Admin</p>
   </footer>
 
-  <!-- Modal (reuse pattern) -->
+  <!-- Modal (reuse pattern; body can be text or injected form HTML) -->
   <div id="appModal" class="modal-overlay" hidden aria-hidden="true">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <h2 id="modalTitle" class="modal-title">Confirmar</h2>
-      <p id="modalBody" class="modal-body"></p>
+      <div id="modalBody" class="modal-body"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="modalCancel">Cancelar</button>
         <button type="button" class="btn btn-primary" id="modalConfirm">Confirmar</button>

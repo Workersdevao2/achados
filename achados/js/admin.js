@@ -28,6 +28,7 @@ const badgeClass = {
 const AdminApp = {
   session: null,
   _modalResolver: null,
+  _partnersById: {},
 
   init() {
     this.session = sessionStorage.getItem('achados_admin_session');
@@ -47,6 +48,7 @@ const AdminApp = {
     document.getElementById('statusFilter')?.addEventListener('change', () => this.loadItems());
     document.getElementById('includeDeleted')?.addEventListener('change', () => this.loadItems());
     document.getElementById('claimStatusFilter')?.addEventListener('change', () => this.loadClaims());
+    document.getElementById('includeArchivedClaims')?.addEventListener('change', () => this.loadClaims());
 
     document.querySelectorAll('.admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
@@ -290,17 +292,84 @@ const AdminApp = {
         list.innerHTML = `<div class="state-box"><p>Nenhuma intenção de doação registada.</p></div>`;
         return;
       }
-      list.innerHTML = rows.map((d) => `
+      list.innerHTML = rows.map((d) => {
+        const handled = !!d.handled_at;
+        const contact = d.contact || '';
+        const wa = whatsappHref(contact);
+        return `
         <div class="partner-item">
-          <strong>${escapeHtml(d.public_code || '—')}</strong>
-          <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
-            ${escapeHtml(d.contact || 'sem contacto')} · ${escapeHtml(d.amount_note || '—')}
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(d.public_code || '—')}</strong>
+              <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
+                ${escapeHtml(contact || 'sem contacto')} · ${escapeHtml(d.amount_note || '—')}
+              </div>
+              <div style="font-size:0.8rem;color:var(--color-gray-500);">
+                ${d.created_at ? new Date(d.created_at + 'Z').toLocaleString('pt-AO') : ''}
+                ${handled ? ' · tratado ' + new Date(d.handled_at + 'Z').toLocaleString('pt-AO') : ''}
+              </div>
+            </div>
+            ${handled ? '<span class="badge badge-recebido">tratado</span>' : '<span class="badge badge-pendente">pendente</span>'}
           </div>
-          <div style="font-size:0.8rem;color:var(--color-gray-500);">${d.created_at ? new Date(d.created_at + 'Z').toLocaleString('pt-AO') : ''}</div>
-        </div>
-      `).join('');
+          <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            ${contact ? `<button type="button" class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;" onclick="AdminApp.copyText(${JSON.stringify(contact)})">Copiar contacto</button>` : ''}
+            ${wa ? `<a class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;" href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+            <button type="button" class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
+              onclick="AdminApp.markDonationHandled('${escapeHtml(d.id)}', ${handled ? 'false' : 'true'})">
+              ${handled ? 'Desmarcar tratado' : 'Marcar tratado'}
+            </button>
+            <button type="button" class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;color:#b91c1c;"
+              onclick="AdminApp.deleteDonation('${escapeHtml(d.id)}')">Eliminar</button>
+          </div>
+        </div>`;
+      }).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async markDonationHandled(donationId, handled) {
+    try {
+      await this.api({
+        action: 'mark_donation_handled',
+        session: this.session,
+        data: { donation_id: donationId, handled: !!handled }
+      });
+      this.loadDonations();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível actualizar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
+  },
+
+  async deleteDonation(donationId) {
+    const confirmed = await this.showModal({
+      title: 'Eliminar intenção',
+      body: 'Eliminar esta intenção de doação de forma permanente?',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'delete_donation',
+        session: this.session,
+        data: { donation_id: donationId }
+      });
+      this.loadDonations();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível eliminar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 
@@ -338,6 +407,8 @@ const AdminApp = {
     try {
       const data = await this.api({ action: 'list_partners', session: this.session });
       const partners = data.partners || [];
+      this._partnersById = {};
+      partners.forEach((p) => { this._partnersById[p.id] = p; });
       if (partners.length === 0) {
         list.innerHTML = `<div class="state-box"><p>Nenhum parceiro.</p></div>`;
         return;
@@ -349,6 +420,8 @@ const AdminApp = {
           p.status === 'pending' ? 'badge-validacao' : 'badge-encerrado';
         const contactLine = [p.contact_name, p.contact_phone].filter(Boolean).join(' · ');
         const isPending = p.status === 'pending';
+        const pid = escapeHtml(p.id);
+        const safeName = escapeHtml(p.name || '').replace(/'/g, '&#39;');
         return `
         <div class="partner-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
@@ -370,17 +443,20 @@ const AdminApp = {
           </div>
           <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
             ${isPending ? `
-              <button class="btn btn-success" type="button" onclick="AdminApp.approvePartner('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+              <button class="btn btn-success" type="button" onclick="AdminApp.approvePartner('${pid}', '${safeName}')">
                 Aprovar
               </button>
-              <button class="btn btn-secondary" type="button" onclick="AdminApp.rejectPartner('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.rejectPartner('${pid}', '${safeName}')">
                 Rejeitar
               </button>
             ` : `
-              <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${escapeHtml(p.id)}', '${escapeHtml(p.name || '')}')">
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${pid}', '${safeName}')">
                 Rodar token
               </button>
             `}
+            <button class="btn btn-secondary" type="button" onclick="AdminApp.editPartner('${pid}')">Editar</button>
+            <button class="btn btn-secondary" type="button" style="color:#b91c1c;"
+              onclick="AdminApp.deletePartner('${pid}', '${safeName}')">Eliminar</button>
           </div>
         </div>`;
       }).join('');
@@ -506,14 +582,16 @@ const AdminApp = {
         return;
       }
 
-      list.innerHTML = entries.map((e) => `
+      list.innerHTML = entries.map((e) => {
+        const contact = e.finder_contact || '';
+        return `
         <div class="partner-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
             <div>
               <strong>+${escapeHtml(String(e.points))} pts</strong>
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                 <code>${escapeHtml(e.public_code || '—')}</code>
-                · contacto: <code>${escapeHtml(e.finder_contact_hint || '—')}</code>
+                · contacto: <code>${escapeHtml(contact || '—')}</code>
                 · ${escapeHtml(e.partner_name || e.partner_id || '—')}
               </div>
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
@@ -522,10 +600,153 @@ const AdminApp = {
               </div>
             </div>
           </div>
-        </div>
-      `).join('');
+          <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            ${contact ? `<button type="button" class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;" onclick="AdminApp.copyText(${JSON.stringify(contact)})">Copiar contacto</button>` : ''}
+            <button type="button" class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;color:#b91c1c;"
+              onclick="AdminApp.deletePointsEntry('${escapeHtml(e.id)}')">Eliminar registo</button>
+          </div>
+        </div>`;
+      }).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async deletePointsEntry(entryId) {
+    const confirmed = await this.showModal({
+      title: 'Eliminar registo de pontos',
+      body: 'Remover este registo do ledger? O estado do item não é alterado.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'delete_points_entry',
+        session: this.session,
+        data: { entry_id: entryId }
+      });
+      this.loadPoints();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível eliminar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
+  },
+
+  async editPartner(partnerId) {
+    const partner = this._partnersById[partnerId];
+    if (!partner) {
+      await this.showModal({
+        title: 'Erro',
+        body: 'Parceiro não encontrado na lista. Actualize e tente de novo.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+      return;
+    }
+    const types = [
+      ['loja', 'Loja / comércio'],
+      ['multicaixa', 'Multicaixa / agente'],
+      ['igreja', 'Igreja'],
+      ['esquadra', 'Esquadra / polícia'],
+      ['bombeiros', 'Bombeiros'],
+      ['hospital', 'Hospital / clínica'],
+      ['uni', 'Universidade / escola'],
+      ['centro', 'Centro comunitário'],
+      ['admin', 'Administração'],
+      ['other', 'Outro']
+    ];
+    const typeOpts = types.map(([v, label]) =>
+      `<option value="${v}" ${partner.type === v ? 'selected' : ''}>${label}</option>`
+    ).join('');
+    const html = `
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="editPartnerName">Nome *</label>
+        <input id="editPartnerName" class="form-control" maxlength="120" value="${escapeHtml(partner.name)}" />
+      </div>
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="editPartnerType">Tipo *</label>
+        <select id="editPartnerType" class="form-control">${typeOpts}</select>
+      </div>
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="editPartnerAddress">Morada *</label>
+        <input id="editPartnerAddress" class="form-control" maxlength="200" value="${escapeHtml(partner.address)}" />
+      </div>
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="editPartnerMunicipio">Município *</label>
+        <input id="editPartnerMunicipio" class="form-control" maxlength="80" value="${escapeHtml(partner.municipio)}" />
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="editPartnerProvincia">Província</label>
+        <input id="editPartnerProvincia" class="form-control" maxlength="80" value="${escapeHtml(partner.provincia || 'Luanda')}" />
+      </div>`;
+
+    const confirmed = await this.showModal({
+      title: 'Editar parceiro',
+      htmlBody: html,
+      confirmLabel: 'Guardar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    const name = document.getElementById('editPartnerName')?.value?.trim() || '';
+    const type = document.getElementById('editPartnerType')?.value?.trim() || '';
+    const address = document.getElementById('editPartnerAddress')?.value?.trim() || '';
+    const municipio = document.getElementById('editPartnerMunicipio')?.value?.trim() || '';
+    const provincia = document.getElementById('editPartnerProvincia')?.value?.trim() || 'Luanda';
+    if (!name || !type || !address || !municipio) {
+      await this.showModal({
+        title: 'Dados em falta',
+        body: 'Nome, tipo, morada e município são obrigatórios.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+      return;
+    }
+    try {
+      await this.api({
+        action: 'update_partner',
+        session: this.session,
+        data: { partner_id: partner.id, name, type, address, municipio, provincia }
+      });
+      this.loadPartners();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível guardar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
+  },
+
+  async deletePartner(partnerId, partnerName) {
+    const confirmed = await this.showModal({
+      title: 'Eliminar parceiro',
+      body: `Eliminar permanentemente “${partnerName || partnerId}”? Itens ligados passam a sem posto parceiro.`,
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'delete_partner',
+        session: this.session,
+        data: { partner_id: partnerId }
+      });
+      this.loadPartners();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível eliminar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 
@@ -564,12 +785,13 @@ const AdminApp = {
     const list = document.getElementById('claimsList');
     list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
     const status = document.getElementById('claimStatusFilter')?.value || '';
+    const includeArchived = document.getElementById('includeArchivedClaims')?.checked === true;
 
     try {
       const data = await this.api({
         action: 'list_claims',
         session: this.session,
-        data: { status }
+        data: { status, include_archived: includeArchived }
       });
       const claims = data.claims || [];
       if (claims.length === 0) {
@@ -581,7 +803,8 @@ const AdminApp = {
         const pairs = (c.validation_questions || []).map((q, i) =>
           `<div style="font-size:0.85rem;margin-top:0.25rem;"><strong>${escapeHtml(q)}</strong> → ${escapeHtml((c.answers || [])[i] || '—')}</div>`
         ).join('');
-        const canAct = c.status === 'pendente' || c.status === 'em_analise';
+        const canAct = !c.archived_at && (c.status === 'pendente' || c.status === 'em_analise');
+        const archived = !!c.archived_at;
         return `
           <div class="partner-item">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
@@ -595,23 +818,80 @@ const AdminApp = {
                 <div style="font-size:0.8rem;color:var(--color-gray-500);">Item: ${escapeHtml(c.item_status || '')}</div>
                 ${pairs || '<div style="font-size:0.85rem;margin-top:0.25rem;color:var(--color-gray-500);">Sem perguntas</div>'}
                 ${c.partner_note ? `<div style="font-size:0.8rem;margin-top:0.35rem;">Nota: ${escapeHtml(c.partner_note)}</div>` : ''}
+                ${archived ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.25rem;">Arquivada: ${new Date(c.archived_at + 'Z').toLocaleString('pt-AO')}</div>` : ''}
               </div>
-              <span class="badge ${c.status === 'aceite' ? 'badge-recebido' : c.status === 'rejeitado' ? 'badge-encerrado' : 'badge-validacao'}">${escapeHtml(c.status)}</span>
+              <span class="badge ${archived ? 'badge-encerrado' : c.status === 'aceite' ? 'badge-recebido' : c.status === 'rejeitado' ? 'badge-encerrado' : 'badge-validacao'}">${archived ? 'arquivada' : escapeHtml(c.status)}</span>
             </div>
-            ${canAct ? `
-              <div class="actions" style="flex-wrap:wrap;">
+            <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+              ${canAct ? `
                 <button class="btn btn-success" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
                   onclick="AdminApp.respondClaim('${escapeHtml(c.id)}','aceite')">Aceitar</button>
                 <button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
                   onclick="AdminApp.respondClaim('${escapeHtml(c.id)}','em_analise')">Em análise</button>
                 <button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
                   onclick="AdminApp.respondClaim('${escapeHtml(c.id)}','rejeitado')">Rejeitar</button>
-              </div>
-            ` : ''}
+              ` : ''}
+              ${!archived ? `<button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;"
+                onclick="AdminApp.archiveClaim('${escapeHtml(c.id)}')">Arquivar</button>` : ''}
+              <button class="btn btn-secondary" style="padding:0.4rem 0.9rem;font-size:0.85rem;color:#b91c1c;"
+                onclick="AdminApp.deleteClaim('${escapeHtml(c.id)}')">Eliminar</button>
+            </div>
           </div>`;
       }).join('');
     } catch (err) {
       list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async archiveClaim(claimId) {
+    const confirmed = await this.showModal({
+      title: 'Arquivar reclamação',
+      body: 'Arquivar esta reclamação? Sai da lista por defeito (pode reaparecer com “Incluir arquivadas”).',
+      confirmLabel: 'Arquivar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'archive_claim',
+        session: this.session,
+        data: { claim_id: claimId }
+      });
+      this.loadClaims();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível arquivar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
+  },
+
+  async deleteClaim(claimId) {
+    const confirmed = await this.showModal({
+      title: 'Eliminar reclamação',
+      body: 'Eliminar esta reclamação de forma permanente?',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({
+        action: 'delete_claim',
+        session: this.session,
+        data: { claim_id: claimId }
+      });
+      this.loadClaims();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({
+        title: 'Erro',
+        body: err.message || 'Não foi possível eliminar.',
+        confirmLabel: 'OK',
+        showCancel: false
+      });
     }
   },
 
@@ -645,12 +925,17 @@ const AdminApp = {
     }
   },
 
-  showModal({ title, body, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
+  showModal({ title, body, htmlBody, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
     return new Promise((resolve) => {
       this._modalResolver = resolve;
       const overlay = document.getElementById('appModal');
       document.getElementById('modalTitle').textContent = title;
-      document.getElementById('modalBody').textContent = body;
+      const bodyEl = document.getElementById('modalBody');
+      if (htmlBody) {
+        bodyEl.innerHTML = htmlBody;
+      } else {
+        bodyEl.textContent = body || '';
+      }
       const confirmBtn = document.getElementById('modalConfirm');
       const cancelBtn = document.getElementById('modalCancel');
       confirmBtn.textContent = confirmLabel;
@@ -665,11 +950,51 @@ const AdminApp = {
   _closeModal(confirmed) {
     const overlay = document.getElementById('appModal');
     if (!overlay || overlay.hidden) return;
-    overlay.hidden = true;
-    overlay.setAttribute('aria-hidden', 'true');
+    // Keep form field values readable until after the resolver runs (editPartner)
     const resolver = this._modalResolver;
     this._modalResolver = null;
     if (resolver) resolver(confirmed);
+    if (!confirmed) {
+      overlay.hidden = true;
+      overlay.setAttribute('aria-hidden', 'true');
+      const bodyEl = document.getElementById('modalBody');
+      if (bodyEl) bodyEl.textContent = '';
+    } else {
+      // Defer hide so callers can still read inputs in the same tick after await
+      queueMicrotask(() => {
+        overlay.hidden = true;
+        overlay.setAttribute('aria-hidden', 'true');
+        const bodyEl = document.getElementById('modalBody');
+        if (bodyEl) bodyEl.textContent = '';
+      });
+    }
+  },
+
+  async copyText(text) {
+    const value = String(text || '');
+    if (!value) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+    } catch {
+      await this.showModal({
+        title: 'Contacto',
+        body: value,
+        confirmLabel: 'OK',
+        showCancel: false
+      });
+    }
   }
 };
 
@@ -680,6 +1005,18 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Build wa.me link when contact looks like a phone number. */
+function whatsappHref(contact) {
+  if (!contact) return null;
+  const digits = String(contact).replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  let n = digits;
+  if (n.startsWith('0') && n.length === 9) n = '244' + n.slice(1);
+  else if (n.length === 9) n = '244' + n;
+  if (n.length < 11 || n.length > 15) return null;
+  return `https://wa.me/${n}`;
 }
 
 /** Only allow https image URLs; prefer Cloudinary hosts used by this project. */

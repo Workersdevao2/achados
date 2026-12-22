@@ -1133,9 +1133,10 @@ async function handleAdmin(request, env) {
 
   if (action === 'list_claims') {
     const statusFilter = data?.status || '';
+    const includeArchived = data?.include_archived === true;
     let sql = `
       SELECT c.id, c.item_id, c.public_code, c.claimant_contact, c.answers_json, c.status,
-             c.partner_note, c.created_at,
+             c.partner_note, c.created_at, c.archived_at,
              i.description_public, i.category, i.status AS item_status,
              i.validation_questions_json, p.name AS partner_name
       FROM claims c
@@ -1143,10 +1144,15 @@ async function handleAdmin(request, env) {
       LEFT JOIN partners p ON p.id = i.partner_id
     `;
     const params = [];
+    const where = [];
     if (statusFilter && CLAIM_STATUSES.includes(statusFilter)) {
-      sql += ` WHERE c.status = ?`;
+      where.push(`c.status = ?`);
       params.push(statusFilter);
     }
+    if (!includeArchived) {
+      where.push(`c.archived_at IS NULL`);
+    }
+    if (where.length) sql += ` WHERE ` + where.join(' AND ');
     sql += ` ORDER BY c.created_at DESC LIMIT 100`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
@@ -1161,12 +1167,34 @@ async function handleAdmin(request, env) {
       status: row.status,
       partner_note: row.partner_note,
       created_at: row.created_at,
+      archived_at: row.archived_at || null,
       description_public: row.description_public,
       category: row.category,
       item_status: row.item_status,
       partner_name: row.partner_name
     }));
     return json({ ok: true, claims });
+  }
+
+  if (action === 'delete_claim') {
+    const claimId = data?.claim_id;
+    if (!claimId) return error('claim_id obrigatório');
+    const row = await env.DB.prepare(`SELECT id FROM claims WHERE id = ?`).bind(claimId).first();
+    if (!row) return error('Reclamação não encontrada', 404);
+    await env.DB.prepare(`DELETE FROM claims WHERE id = ?`).bind(claimId).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  if (action === 'archive_claim') {
+    const claimId = data?.claim_id;
+    if (!claimId) return error('claim_id obrigatório');
+    const row = await env.DB.prepare(`SELECT id, archived_at FROM claims WHERE id = ?`).bind(claimId).first();
+    if (!row) return error('Reclamação não encontrada', 404);
+    if (row.archived_at) return json({ ok: true, archived_at: row.archived_at });
+    await env.DB.prepare(`
+      UPDATE claims SET archived_at = datetime('now'), updated_at = datetime('now') WHERE id = ?
+    `).bind(claimId).run();
+    return json({ ok: true, archived: true });
   }
 
   if (action === 'respond_claim') {
@@ -1220,12 +1248,43 @@ async function handleAdmin(request, env) {
 
   if (action === 'list_donations') {
     const { results } = await env.DB.prepare(`
-      SELECT id, item_id, public_code, contact, amount_note, created_at
+      SELECT id, item_id, public_code, contact, amount_note, handled_at, created_at
       FROM donations_intent
       ORDER BY created_at DESC
       LIMIT 100
     `).all();
     return json({ ok: true, donations: results || [] });
+  }
+
+  if (action === 'delete_donation') {
+    const donationId = data?.donation_id;
+    if (!donationId) return error('donation_id obrigatório');
+    const row = await env.DB.prepare(
+      `SELECT id FROM donations_intent WHERE id = ?`
+    ).bind(donationId).first();
+    if (!row) return error('Intenção não encontrada', 404);
+    await env.DB.prepare(`DELETE FROM donations_intent WHERE id = ?`).bind(donationId).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  if (action === 'mark_donation_handled') {
+    const donationId = data?.donation_id;
+    const handled = data?.handled !== false;
+    if (!donationId) return error('donation_id obrigatório');
+    const row = await env.DB.prepare(
+      `SELECT id FROM donations_intent WHERE id = ?`
+    ).bind(donationId).first();
+    if (!row) return error('Intenção não encontrada', 404);
+    if (handled) {
+      await env.DB.prepare(`
+        UPDATE donations_intent SET handled_at = datetime('now') WHERE id = ?
+      `).bind(donationId).run();
+    } else {
+      await env.DB.prepare(`
+        UPDATE donations_intent SET handled_at = NULL WHERE id = ?
+      `).bind(donationId).run();
+    }
+    return json({ ok: true, handled });
   }
 
   if (action === 'list_points') {
@@ -1243,10 +1302,7 @@ async function handleAdmin(request, env) {
       id: row.id,
       item_id: row.item_id,
       public_code: row.public_code,
-      // Truncate contact for ops display (still private surface)
-      finder_contact_hint: row.finder_contact
-        ? String(row.finder_contact).slice(0, 4) + '…'
-        : '—',
+      finder_contact: row.finder_contact || null,
       points: row.points,
       reason: row.reason,
       partner_id: row.partner_id,
@@ -1266,10 +1322,62 @@ async function handleAdmin(request, env) {
     });
   }
 
+  if (action === 'delete_points_entry') {
+    const entryId = data?.entry_id;
+    if (!entryId) return error('entry_id obrigatório');
+    const row = await env.DB.prepare(
+      `SELECT id FROM points_ledger WHERE id = ?`
+    ).bind(entryId).first();
+    if (!row) return error('Registo de pontos não encontrado', 404);
+    await env.DB.prepare(`DELETE FROM points_ledger WHERE id = ?`).bind(entryId).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  if (action === 'update_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+    const name = clip(data?.name, 120);
+    const type = clip(data?.type, 40);
+    const address = clip(data?.address, 200);
+    const municipio = clip(data?.municipio, 80);
+    const provincia = clip(data?.provincia, 80) || 'Luanda';
+    if (!name || !type || !address || !municipio) {
+      return error('name, type, address e municipio são obrigatórios');
+    }
+    if (!PARTNER_TYPES.includes(type)) return error('Tipo de parceiro inválido');
+    const row = await env.DB.prepare(
+      `SELECT id FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    await env.DB.prepare(`
+      UPDATE partners
+      SET name = ?, type = ?, address = ?, municipio = ?, provincia = ?,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(name, type, address, municipio, provincia, partnerId).run();
+    return json({ ok: true, partner_id: partnerId });
+  }
+
+  if (action === 'delete_partner') {
+    const partnerId = data?.partner_id;
+    if (!partnerId) return error('partner_id obrigatório');
+    const row = await env.DB.prepare(
+      `SELECT id FROM partners WHERE id = ?`
+    ).bind(partnerId).first();
+    if (!row) return error('Parceiro não encontrado', 404);
+    // Detach items first (FK partner_id → partners.id)
+    await env.DB.prepare(
+      `UPDATE items SET partner_id = NULL WHERE partner_id = ?`
+    ).bind(partnerId).run();
+    await env.DB.prepare(`DELETE FROM partners WHERE id = ?`).bind(partnerId).run();
+    return json({ ok: true, deleted: true });
+  }
+
   if (action === 'counts') {
     const [claimsRow, partnersRow, itemsRow, donationsRow] = await Promise.all([
       env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM claims WHERE status IN ('pendente', 'em_analise')`
+        `SELECT COUNT(*) AS n FROM claims
+         WHERE status IN ('pendente', 'em_analise') AND archived_at IS NULL`
       ).first(),
       env.DB.prepare(
         `SELECT COUNT(*) AS n FROM partners WHERE status = 'pending'`
@@ -1278,7 +1386,7 @@ async function handleAdmin(request, env) {
         `SELECT COUNT(*) AS n FROM items WHERE status = 'Entrega pendente' AND deleted_at IS NULL`
       ).first(),
       env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM donations_intent`
+        `SELECT COUNT(*) AS n FROM donations_intent WHERE handled_at IS NULL`
       ).first()
     ]);
     return json({
