@@ -1,7 +1,15 @@
 # HANDOFF – Achados AO (Perdidos e Achados)
 
-**Last updated:** 2026-12-13  
-**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05). **KV fully removed** (2026-12-13). **PWA installable** (2026-12-13): full-site, online-only, network-first SW so installed app tracks Pages deploys. Remaining Phase 4 items are product decisions only.
+**Last updated:** 2026-12-23  
+**Status:** Phase 3 **fully complete and live**. Partner self-registration **also live** (2026-12-05). **KV fully removed** (2026-12-13). **PWA installable** (2026-12-13): full-site, online-only, network-first SW so installed app tracks Pages deploys. **D1 free-tier hardening** (2026-12-23): public search requires a filter or ≥3-char query; composite indexes; partners lists capped at 200. Remaining Phase 4 items are product decisions only.
+
+### D1 free-tier (monitor as Angola traffic grows)
+- Free limits: **5M rows read/day**, **100k rows written/day**, **5 GB** storage (500 MB/DB). Hard fail when exceeded until 00:00 UTC.
+- Dashboard: Cloudflare → D1 → `achados-db` → Metrics. Watch rows read; alert near ~80%.
+- Public `/items/public` refuses empty/near-empty searches (no full-table scan).
+- After deploy: run new indexes on remote D1 once:
+  `npx wrangler d1 execute achados-db --remote --command="CREATE INDEX IF NOT EXISTS idx_items_deleted_status ON items(deleted_at, status); CREATE INDEX IF NOT EXISTS idx_items_category_status ON items(category, status); CREATE INDEX IF NOT EXISTS idx_items_municipio ON items(municipio);"`
+- Soft-delete purge (30 days) + hold release + rate_limits cleanup remain in daily cron.
 
 This file exists so another AI (or human) can pick up exactly where the previous session stopped, without losing context.
 

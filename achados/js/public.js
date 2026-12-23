@@ -497,20 +497,27 @@ const AchadosPublic = {
       });
       const res = await fetch(`${API_BASE}/items/public?${qs.toString()}`);
       let items = [];
+      let errMsg = '';
       if (res.ok) {
         const data = await res.json();
         items = data.items || [];
       } else {
-        // Demo fallback
-        items = [];
+        try {
+          const data = await res.json();
+          errMsg = data.error || '';
+        } catch (_) {}
       }
 
       if (items.length === 0) {
         area.innerHTML = `
           <div class="state-box">
             <div class="icon">${uiIcon('empty')}</div>
-            <p>Nenhum resultado encontrado com estes filtros.</p>
-            <p style="font-size:0.85rem;margin-top:0.5rem;">Tente alargar a pesquisa ou registe um objecto encontrado.</p>
+            <p>${errMsg
+              ? escapeHtml(errMsg)
+              : 'Nenhum resultado encontrado com estes filtros.'}</p>
+            <p style="font-size:0.85rem;margin-top:0.5rem;">${errMsg
+              ? 'Preencha um filtro ou um texto de pesquisa com pelo menos 3 caracteres.'
+              : 'Tente alargar a pesquisa ou registe um objecto encontrado.'}</p>
           </div>`;
         return;
       }

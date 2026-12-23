@@ -167,3 +167,11 @@ CREATE INDEX IF NOT EXISTS idx_donations_handled ON donations_intent(handled_at)
 -- ============================================================
 ALTER TABLE items ADD COLUMN finder_whatsapp TEXT;
 ALTER TABLE items ADD COLUMN holder_contact TEXT;
+
+-- ============================================================
+-- D1 free-tier hardening (indexes for public/partner filters)
+-- Safe to re-run (IF NOT EXISTS). Run once on remote D1.
+-- ============================================================
+CREATE INDEX IF NOT EXISTS idx_items_deleted_status ON items(deleted_at, status);
+CREATE INDEX IF NOT EXISTS idx_items_category_status ON items(category, status);
+CREATE INDEX IF NOT EXISTS idx_items_municipio ON items(municipio);

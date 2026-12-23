@@ -152,7 +152,7 @@ async function getCatalog(env) {
   let partners = [];
   try {
     const { results } = await env.DB.prepare(
-      `SELECT id, name, type, address, municipio, provincia FROM partners WHERE status = 'active'`
+      `SELECT id, name, type, address, municipio, provincia FROM partners WHERE status = 'active' LIMIT 200`
     ).all();
     partners = results || [];
   } catch (_) {}
@@ -318,6 +318,15 @@ async function handlePublicItems(url, env) {
   const descricao = (url.searchParams.get('descricao') || '').trim().toLowerCase();
   const modelo = (url.searchParams.get('modelo') || '').trim().toLowerCase();
   const deixei = (url.searchParams.get('deixei') || '').trim().toLowerCase();
+
+  // Free-tier guard: refuse empty / near-empty searches so we never full-scan items.
+  const hasSelectiveFilter = !!(category || municipio || descricao || modelo || deixei);
+  if (!hasSelectiveFilter && q.length < 3) {
+    return error(
+      'Indique pelo menos um filtro (categoria, município, descrição, modelo ou local) ou um texto de pesquisa com 3 ou mais caracteres.',
+      400
+    );
+  }
 
   let sql = `
     SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
@@ -966,6 +975,7 @@ async function handleAdmin(request, env) {
       ORDER BY
         CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         COALESCE(applied_at, created_at) DESC
+      LIMIT 200
     `).all();
     const partners = (results || []).map((p) => ({
       id: p.id,
