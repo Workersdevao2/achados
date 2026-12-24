@@ -629,7 +629,7 @@ const AchadosPublic = {
         <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.35rem;">Confirmar titularidade: ${escapeHtml(it.public_code)}</h2>
         <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:0.75rem;">
           Complete o nome e o número do BI exactamente como no documento.
-          Se corresponder, a equipa fará a ligação — o contacto do encontrador não é público.
+          Se corresponder, a reclamação vai para a equipa (o contacto do encontrador não é público).
         </p>
         <div style="margin-bottom:1rem;padding:0.6rem 0.75rem;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-size:0.9rem;">
           <div>Nome (parcial): <strong>${escapeHtml(it.name_masked || '*****')}</strong></div>
@@ -646,9 +646,14 @@ const AchadosPublic = {
             <input type="text" id="challenge_bi_number" class="form-control" required maxlength="40"
               placeholder="Ex: 009507278LA049" autocomplete="off" />
           </div>
+          <div class="form-group">
+            <label for="challenge_contact">O seu contacto (telefone / WhatsApp) *</label>
+            <input type="text" id="challenge_contact" class="form-control" required maxlength="120"
+              placeholder="Só a equipa Achados AO verá este contacto" autocomplete="tel" />
+          </div>
           <div id="challengeMessage"></div>
           <div class="form-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button type="submit" class="btn btn-primary" id="challengeSubmitBtn">Verificar</button>
+            <button type="submit" class="btn btn-primary" id="challengeSubmitBtn">Verificar e reclamar</button>
             <button type="button" class="btn btn-secondary" id="challengeCancelBtn">Cancelar</button>
           </div>
         </form>
@@ -667,9 +672,14 @@ const AchadosPublic = {
       const msg = document.getElementById('challengeMessage');
       const full_name = (document.getElementById('challenge_full_name')?.value || '').trim();
       const bi_number = (document.getElementById('challenge_bi_number')?.value || '').trim();
+      const claimant_contact = (document.getElementById('challenge_contact')?.value || '').trim();
 
       if (!full_name || !bi_number) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha o nome e o número do BI.</div>`;
+        return;
+      }
+      if (!claimant_contact || claimant_contact.length < 5) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o seu contacto para a equipa o poder contactar.</div>`;
         return;
       }
 
@@ -684,7 +694,8 @@ const AchadosPublic = {
           body: JSON.stringify({
             public_code: it.public_code,
             full_name,
-            bi_number
+            bi_number,
+            claimant_contact
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -694,7 +705,7 @@ const AchadosPublic = {
         if (!data.matched) {
           msg.innerHTML = `<div class="alert alert-danger">Os dados não correspondem. Verifique o nome e o número exactamente como no BI.</div>`;
           btn.disabled = false;
-          btn.textContent = 'Verificar';
+          btn.textContent = 'Verificar e reclamar';
           return;
         }
 
@@ -702,7 +713,7 @@ const AchadosPublic = {
         panel.innerHTML = `
           <div class="form-card" style="border-color:#86efac;background:#f0fdf4;">
             <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.5rem;color:#166534;">Correspondência confirmada</h2>
-            <p style="font-size:0.95rem;margin-bottom:0.75rem;">${escapeHtml(data.message || 'A equipa / posto fará a ligação.')}</p>
+            <p style="font-size:0.95rem;margin-bottom:0.75rem;">${escapeHtml(data.message || 'Reclamação enviada à equipa.')}</p>
             <div style="font-size:0.9rem;line-height:1.5;">
               <div><strong>Código:</strong> <code>${escapeHtml(item.public_code || it.public_code)}</code></div>
               <div><strong>Estado:</strong> ${escapeHtml(item.status || '')}</div>
@@ -711,7 +722,7 @@ const AchadosPublic = {
               ${item.partner_name ? `<div><strong>Posto:</strong> ${escapeHtml(item.partner_name)}</div>` : ''}
             </div>
             <p style="font-size:0.85rem;color:var(--color-gray-600);margin-top:0.75rem;">
-              O contacto do encontrador não é mostrado publicamente. A equipa Achados AO fará a mediação.
+              A equipa Achados AO vê o seu contacto e o do encontrador e fará a mediação. O telefone do encontrador continua privado.
             </p>
             <button type="button" class="btn btn-secondary" style="margin-top:0.75rem;" id="challengeCloseBtn">Fechar</button>
           </div>

@@ -532,9 +532,16 @@ async function handleChallenge(request, env) {
   const public_code = String(body.public_code || '').trim().toUpperCase();
   const full_name = String(body.full_name || '').trim();
   const bi_number = String(body.bi_number || '').trim();
+  const claimant_contact = String(body.claimant_contact || '').trim();
 
   if (!public_code || !full_name || !bi_number) {
     return error('Código, nome completo e número do BI são obrigatórios.');
+  }
+  if (!claimant_contact || claimant_contact.length < 5) {
+    return error('Indique o seu contacto (telefone / WhatsApp) para a equipa o contactar.');
+  }
+  if (claimant_contact.length > 120) {
+    return error('Contacto inválido.');
   }
 
   const ip = clientIp(request);
@@ -587,6 +594,25 @@ async function handleChallenge(request, env) {
     return json({ ok: true, matched: false });
   }
 
+  // Cap concurrent open claims (same guard as normal claim path)
+  const active = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM claims
+     WHERE item_id = ? AND status IN ('pendente', 'em_analise')`
+  ).bind(row.id).first();
+  if ((active?.c || 0) >= MAX_ACTIVE_CLAIMS) {
+    return error('Este item já tem o máximo de reclamações em aberto. Contacte a equipa Achados AO.', 409);
+  }
+
+  const claimId = generateId();
+  const answers = [
+    'challenge_verified: name+BI',
+    'full_name_submitted: ' + full_name.slice(0, 80)
+  ];
+  await env.DB.prepare(`
+    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status)
+    VALUES (?, ?, ?, ?, ?, 'pendente')
+  `).bind(claimId, row.id, row.public_code, claimant_contact, JSON.stringify(answers)).run();
+
   let partner_name = null;
   if (row.partner_id) {
     const p = await env.DB.prepare(`SELECT name FROM partners WHERE id = ?`).bind(row.partner_id).first();
@@ -597,7 +623,8 @@ async function handleChallenge(request, env) {
   return json({
     ok: true,
     matched: true,
-    message: 'Correspondência confirmada. A equipa / posto fará a ligação com o encontrador.',
+    claim_id: claimId,
+    message: 'Correspondência confirmada. Reclamação enviada à equipa — serão contactados pelo contacto indicado.',
     item: {
       public_code: row.public_code,
       category: row.category,
