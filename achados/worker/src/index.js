@@ -496,7 +496,8 @@ async function handlePublicItems(url, env) {
         description_public: row.description_public || 'Bilhete de Identidade',
         name_masked: nameMasked,
         bi_masked: biMasked,
-        photo_urls: parseJsonArray(row.photo_urls_json),
+        // Face crop only — full document stays admin/partner-only
+        photo_urls: publicBiPhotoUrls(row.photo_urls_json),
         validation_questions: [],
         is_people: false,
         challenge_required: true,
@@ -507,10 +508,13 @@ async function handlePublicItems(url, env) {
     }
 
     // Objects / documents without challenge data – existing behaviour (no public contacts)
+    // BI without private data still gets face-only photos if any were uploaded
     return {
       ...base,
       description_public: row.description_public,
-      photo_urls: parseJsonArray(row.photo_urls_json),
+      photo_urls: isChallengeCategory
+        ? publicBiPhotoUrls(row.photo_urls_json)
+        : parseJsonArray(row.photo_urls_json),
       validation_questions: claimable ? questions : [],
       is_people: false,
       challenge_required: false,
@@ -749,6 +753,38 @@ function maskBiNumber(bi) {
   const n = normalizeBiNumber(bi);
   if (!n || n.length < 5) return n ? n[0] + '****' : null;
   return n.slice(0, 3) + '****' + n.slice(-2);
+}
+
+/**
+ * Public BI photo: Cloudinary face crop only (no full readable document).
+ * Returns null for non-Cloudinary URLs so we never expose arbitrary hosts.
+ * If no face is detected, Cloudinary falls back to a centre crop.
+ */
+function toPublicBiFaceUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return null;
+  try {
+    const u = new URL(url);
+    if (u.hostname !== 'res.cloudinary.com' && !u.hostname.endsWith('.cloudinary.com')) {
+      return null;
+    }
+    const marker = '/image/upload/';
+    const idx = u.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    let rest = u.pathname.slice(idx + marker.length);
+    // Prefer path from version segment (v123/...) so existing transforms are dropped
+    const versionMatch = rest.match(/(v\d+\/.+)$/);
+    if (versionMatch) rest = versionMatch[1];
+    const transform = 'c_thumb,g_face,w_220,h_220,z_0.7';
+    return u.origin + u.pathname.slice(0, idx + marker.length) + transform + '/' + rest;
+  } catch {
+    return null;
+  }
+}
+
+function publicBiPhotoUrls(photoUrlsJson) {
+  return parseJsonArray(photoUrlsJson)
+    .map(toPublicBiFaceUrl)
+    .filter(Boolean);
 }
 
 async function checkRateLimit(env, key, max, windowHours) {

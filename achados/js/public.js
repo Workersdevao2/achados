@@ -578,6 +578,14 @@ const AchadosPublic = {
                   <div style="margin-top:0.25rem;">Nº BI (parcial): <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
                 </div>
               ` : ''}
+              ${Array.isArray(it.photo_urls) && it.photo_urls.length ? `
+                <div class="item-photo-row" style="margin:0.5rem 0;">
+                  ${it.photo_urls.filter((u) => typeof u === 'string' && u.startsWith('https://')).slice(0, 2).map((u) => `
+                    <img class="item-photo-thumb" src="${escapeHtml(u)}" alt="" loading="lazy" width="96" height="96"
+                      style="object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;" />
+                  `).join('')}
+                </div>
+              ` : ''}
               <div class="meta">
                 <span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
                 ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} ${escapeHtml(it.modelo)}</span>` : ''}
