@@ -758,6 +758,7 @@ function maskBiNumber(bi) {
 /**
  * Public BI photo: Cloudinary face crop only (no full readable document).
  * Returns null for non-Cloudinary URLs so we never expose arbitrary hosts.
+ * g_auto:face is more reliable than g_face on angled/rotated ID photos.
  * If no face is detected, Cloudinary falls back to a centre crop.
  */
 function toPublicBiFaceUrl(url) {
@@ -774,7 +775,8 @@ function toPublicBiFaceUrl(url) {
     // Prefer path from version segment (v123/...) so existing transforms are dropped
     const versionMatch = rest.match(/(v\d+\/.+)$/);
     if (versionMatch) rest = versionMatch[1];
-    const transform = 'c_thumb,g_face,w_220,h_220,z_0.7';
+    // Higher z zooms into the face so printed fields stay out of the public thumb
+    const transform = 'c_thumb,g_auto:face,w_200,h_200,z_1.2';
     return u.origin + u.pathname.slice(0, idx + marker.length) + transform + '/' + rest;
   } catch {
     return null;
