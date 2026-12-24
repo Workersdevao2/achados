@@ -229,6 +229,12 @@ const AdminApp = {
                ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
              </div>`
           : '';
+        const biInfo = (it.category === 'bi' && (pd.full_name || pd.bi_number))
+          ? `<div style="font-size:0.85rem;margin-top:0.2rem;color:#92400e;">
+               BI: <strong>${escapeHtml(pd.full_name || '—')}</strong>
+               · Nº <code>${escapeHtml(pd.bi_number || '—')}</code>
+             </div>`
+          : '';
         const contactInfo = adminContactBlock(it);
         const actions = isDeleted
           ? `<p style="font-size:0.8rem;color:var(--color-gray-500);margin:0;">Eliminado em ${it.deleted_at ? new Date(it.deleted_at + 'Z').toLocaleString('pt-AO') : '-'}</p>`
@@ -255,6 +261,7 @@ const AdminApp = {
                   · ${escapeHtml(it.partner_name || '-')}
                 </div>
                 ${peopleInfo}
+                ${biInfo}
                 ${contactInfo}
                 ${holdInfo}
                 <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">

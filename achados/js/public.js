@@ -86,23 +86,10 @@ function waMeLink(raw) {
   return `https://wa.me/${intl}`;
 }
 
-/** Compact public contact line for search result cards. */
+/** Public contact line — finder phone is never shown publicly (owner rule). */
 function contactLineHtml(it) {
-  if (!it || !it.claimable) return '';
-  const parts = [];
-  if (it.finder_contact) {
-    parts.push(`📞 ${escapeHtml(it.finder_contact)}`);
-  }
-  const waSrc = it.finder_whatsapp || it.finder_contact;
-  const wa = waMeLink(waSrc);
-  if (wa && (it.finder_whatsapp || phoneDigits(it.finder_contact))) {
-    parts.push(`<a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`);
-  }
-  if (it.holder_contact) {
-    parts.push(`Guarda: ${escapeHtml(it.holder_contact)}`);
-  }
-  if (!parts.length) return '';
-  return `<div style="margin-top:0.5rem;font-size:0.85rem;color:var(--color-gray-700);">${parts.join(' · ')}</div>`;
+  // Intentionally empty: finder_contact / holder_contact are admin-only.
+  return '';
 }
 
 const AchadosPublic = {
@@ -155,8 +142,9 @@ const AchadosPublic = {
     const dateInput = document.getElementById('found_date_approx');
     if (dateInput) dateInput.valueAsDate = new Date();
 
-    // Toggle people vs object fields and copy
+    // Toggle people / BI vs object fields and copy
     const peopleBlock = document.getElementById('peopleFields');
+    const biBlock = document.getElementById('biFields');
     const objectOnly = document.getElementById('objectOnlyFields');
     const pageTitle = document.getElementById('foundPageTitle');
     const pageIntro = document.getElementById('foundPageIntro');
@@ -190,7 +178,29 @@ const AchadosPublic = {
         deliveryLegend: '4. Onde vai entregar / já entregou',
         receivedByLabel: 'Quem recebeu (nome da pessoa)',
         holderContactLabel: 'Telefone de quem guarda o objecto *',
-        holderContactHint: 'Contacto da pessoa no local que fica com o objecto até o dono aparecer. Fica visível nos resultados públicos.'
+        holderContactHint: 'Contacto da pessoa no local (só a equipa Achados AO vê; não é público).'
+      },
+      bi: {
+        title: 'Encontrei um Bilhete de Identidade',
+        intro: 'Registe o nome e o nº do BI nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+        descPlaceholder: 'Ex: Bilhete de Identidade',
+        descHint: 'Descrição genérica apenas (ex.: Bilhete de Identidade). Nome e nº vão nos campos privados acima.',
+        partnerHint: 'Se escolher um posto, entregue o documento físico lá e mostre o código de registo.',
+        photoHint: 'Evite fotos legíveis do documento. Preferir foto genérica ou nenhuma.',
+        photoLabel: 'Fotografia (opcional)',
+        vqHint: 'Opcional. A validação principal é pelo nome + nº do BI.',
+        vq1: 'Ex: Cor da capa do BI?',
+        vq2: 'Ex: Outro detalhe só o dono sabe?',
+        vq3: '',
+        situationLegend: '3. Situação actual do documento *',
+        sitWithMe: 'Ainda está comigo',
+        sitPublic: 'Já deixei (ou vou deixar) num local público',
+        sitPartner: 'Já entreguei (ou vou entregar) num posto parceiro',
+        situationHint: 'Prefira um posto parceiro ou local público seguro. Evite ficar com o documento.',
+        deliveryLegend: '4. Onde vai entregar / já entregou',
+        receivedByLabel: 'Quem recebeu (nome da pessoa)',
+        holderContactLabel: 'Telefone de quem guarda o documento *',
+        holderContactHint: 'Contacto da pessoa no local (só a equipa Achados AO vê; não é público).'
       },
       people: {
         title: 'Encontrei uma pessoa / criança',
@@ -212,7 +222,7 @@ const AchadosPublic = {
         deliveryLegend: '4. Onde está / para onde vai',
         receivedByLabel: 'Quem ficou responsável no local',
         holderContactLabel: 'Telefone de quem está a cuidar / guardar *',
-        holderContactHint: 'Contacto de quem está com a pessoa / criança no local. Fica visível nos resultados públicos.'
+        holderContactHint: 'Contacto de quem está com a pessoa / criança (só a equipa Achados AO vê; não é público).'
       }
     };
 
@@ -221,11 +231,13 @@ const AchadosPublic = {
       if (el) el.textContent = text;
     };
 
-    const togglePeopleFields = () => {
+    const toggleCategoryFields = () => {
       const isPeople = catSelect.value === 'crianca' || catSelect.value === 'pessoa';
-      const c = isPeople ? COPY.people : COPY.object;
+      const isBi = catSelect.value === 'bi';
+      const c = isPeople ? COPY.people : (isBi ? COPY.bi : COPY.object);
 
       if (peopleBlock) peopleBlock.style.display = isPeople ? 'block' : 'none';
+      if (biBlock) biBlock.style.display = isBi ? 'block' : 'none';
       if (objectOnly) objectOnly.style.display = isPeople ? 'none' : 'block';
 
       if (pageTitle) pageTitle.textContent = c.title;
@@ -249,9 +261,14 @@ const AchadosPublic = {
       setText('receivedByLabel', c.receivedByLabel);
       setText('holderContactLabel', c.holderContactLabel);
       setText('holderContactHint', c.holderContactHint);
+
+      // Default public description for BI
+      if (isBi && descInput && !descInput.value.trim()) {
+        descInput.value = 'Bilhete de Identidade';
+      }
     };
-    catSelect.addEventListener('change', togglePeopleFields);
-    togglePeopleFields();
+    catSelect.addEventListener('change', toggleCategoryFields);
+    toggleCategoryFields();
 
     // Situation / delivery mode UI
     const deliverySection = document.getElementById('deliverySection');
@@ -320,14 +337,23 @@ const AchadosPublic = {
         .slice(0, 3);
 
       const isPeople = form.category.value === 'crianca' || form.category.value === 'pessoa';
-      const private_data = isPeople ? {
-        first_name: (document.getElementById('pd_first_name')?.value || '').trim(),
-        last_name: (document.getElementById('pd_last_name')?.value || '').trim(),
-        nickname: (document.getElementById('pd_nickname')?.value || '').trim(),
-        approx_age: (document.getElementById('pd_approx_age')?.value || '').trim(),
-        father_contact: (document.getElementById('pd_father_contact')?.value || '').trim(),
-        notes: (document.getElementById('pd_notes')?.value || '').trim()
-      } : null;
+      const isBi = form.category.value === 'bi';
+      let private_data = null;
+      if (isPeople) {
+        private_data = {
+          first_name: (document.getElementById('pd_first_name')?.value || '').trim(),
+          last_name: (document.getElementById('pd_last_name')?.value || '').trim(),
+          nickname: (document.getElementById('pd_nickname')?.value || '').trim(),
+          approx_age: (document.getElementById('pd_approx_age')?.value || '').trim(),
+          father_contact: (document.getElementById('pd_father_contact')?.value || '').trim(),
+          notes: (document.getElementById('pd_notes')?.value || '').trim()
+        };
+      } else if (isBi) {
+        private_data = {
+          full_name: (document.getElementById('bi_full_name')?.value || '').trim(),
+          bi_number: (document.getElementById('bi_number')?.value || '').trim()
+        };
+      }
 
       const situation = document.querySelector('input[name="situation"]:checked')?.value || 'with_finder';
       const partnerId = (form.partner_id?.value || '').trim() || null;
@@ -388,6 +414,18 @@ const AchadosPublic = {
       }
       if (isPeople && !private_data.first_name && !private_data.nickname) {
         msg.innerHTML = `<div class="alert alert-danger">Indique pelo menos o primeiro nome ou a alcunha.</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Registar achado';
+        return;
+      }
+      if (isBi && (!private_data.full_name || private_data.full_name.length < 3)) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o nome completo que aparece no BI.</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Registar achado';
+        return;
+      }
+      if (isBi && (!private_data.bi_number || private_data.bi_number.replace(/[\s.\-\/]/g, '').length < 5)) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o número do Bilhete de Identidade.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
         return;
@@ -534,6 +572,12 @@ const AchadosPublic = {
                 </h3>
                 ${statusBadge(it.status)}
               </div>
+              ${it.challenge_required && it.challenge_available ? `
+                <div style="margin:0.5rem 0;padding:0.6rem 0.75rem;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                  <div>Nome (parcial): <strong>${escapeHtml(it.name_masked || '*****')}</strong></div>
+                  <div style="margin-top:0.25rem;">Nº BI (parcial): <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
+                </div>
+              ` : ''}
               <div class="meta">
                 <span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
                 ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} ${escapeHtml(it.modelo)}</span>` : ''}
@@ -543,21 +587,28 @@ const AchadosPublic = {
                 <span class="meta-with-icon">${uiIcon('tag')} <code>${escapeHtml(it.public_code || '')}</code></span>
               </div>
               ${contactLineHtml(it)}
-              ${it.claimable ? `
+              ${it.challenge_required && it.challenge_available ? `
+                <div style="margin-top:0.75rem;">
+                  <button type="button" class="btn btn-primary" style="padding:0.45rem 1rem;font-size:0.85rem;"
+                    onclick="AchadosPublic.openChallengeForm(${idx})">Sou o titular – completar dados</button>
+                </div>
+              ` : it.claimable ? `
                 <div style="margin-top:0.75rem;">
                   <button type="button" class="btn btn-primary" style="padding:0.45rem 1rem;font-size:0.85rem;"
                     onclick="AchadosPublic.openClaimForm(${idx})">Este é meu</button>
                 </div>
               ` : `
                 <p style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.5rem;">
-                  Disponível para reclamação após confirmação de recepção no posto.
+                  ${it.challenge_required && !it.challenge_available
+                    ? 'Registo antigo sem dados de validação. Contacte a equipa Achados AO.'
+                    : 'Disponível para reclamação após confirmação de recepção no posto.'}
                 </p>
               `}
             </div>
           `).join('')}
         </div>
         <div class="alert alert-warning" style="margin-top:1.25rem;">
-          Encontrar uma correspondência provável <strong>não confirma</strong> a propriedade. Será sempre necessário validar a identidade ou a posse do bem junto do posto.
+          Encontrar uma correspondência provável <strong>não confirma</strong> a propriedade. Para documentos de identidade, complete os dados mascarados. Nos restantes casos, valide junto do posto / equipa.
         </div>
         <div id="claimPanel" style="display:none;margin-top:1.25rem;"></div>
       `;
@@ -565,6 +616,116 @@ const AchadosPublic = {
       console.error(err);
       area.innerHTML = `<div class="state-box"><p>Erro ao pesquisar. Verifique a ligação e tente novamente.</p></div>`;
     }
+  },
+
+  openChallengeForm(idx) {
+    const it = (this._lastSearchItems || [])[idx];
+    const panel = document.getElementById('claimPanel');
+    if (!it || !panel) return;
+
+    panel.style.display = 'block';
+    panel.innerHTML = `
+      <div class="form-card">
+        <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.35rem;">Confirmar titularidade: ${escapeHtml(it.public_code)}</h2>
+        <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:0.75rem;">
+          Complete o nome e o número do BI exactamente como no documento.
+          Se corresponder, a equipa fará a ligação — o contacto do encontrador não é público.
+        </p>
+        <div style="margin-bottom:1rem;padding:0.6rem 0.75rem;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-size:0.9rem;">
+          <div>Nome (parcial): <strong>${escapeHtml(it.name_masked || '*****')}</strong></div>
+          <div style="margin-top:0.25rem;">Nº BI (parcial): <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
+        </div>
+        <form id="challengeForm">
+          <div class="form-group">
+            <label for="challenge_full_name">Nome completo no BI *</label>
+            <input type="text" id="challenge_full_name" class="form-control" required maxlength="120"
+              placeholder="Ex: Mateus António Kilande" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="challenge_bi_number">Nº do Bilhete de Identidade *</label>
+            <input type="text" id="challenge_bi_number" class="form-control" required maxlength="40"
+              placeholder="Ex: 009507278LA049" autocomplete="off" />
+          </div>
+          <div id="challengeMessage"></div>
+          <div class="form-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary" id="challengeSubmitBtn">Verificar</button>
+            <button type="button" class="btn btn-secondary" id="challengeCancelBtn">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    `;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    document.getElementById('challengeCancelBtn')?.addEventListener('click', () => {
+      panel.style.display = 'none';
+      panel.innerHTML = '';
+    });
+
+    document.getElementById('challengeForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('challengeSubmitBtn');
+      const msg = document.getElementById('challengeMessage');
+      const full_name = (document.getElementById('challenge_full_name')?.value || '').trim();
+      const bi_number = (document.getElementById('challenge_bi_number')?.value || '').trim();
+
+      if (!full_name || !bi_number) {
+        msg.innerHTML = `<div class="alert alert-danger">Preencha o nome e o número do BI.</div>`;
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'A verificar...';
+      msg.innerHTML = '';
+
+      try {
+        const res = await fetch(`${API_BASE}/items/challenge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            public_code: it.public_code,
+            full_name,
+            bi_number
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Falha na verificação');
+        }
+        if (!data.matched) {
+          msg.innerHTML = `<div class="alert alert-danger">Os dados não correspondem. Verifique o nome e o número exactamente como no BI.</div>`;
+          btn.disabled = false;
+          btn.textContent = 'Verificar';
+          return;
+        }
+
+        const item = data.item || {};
+        panel.innerHTML = `
+          <div class="form-card" style="border-color:#86efac;background:#f0fdf4;">
+            <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.5rem;color:#166534;">Correspondência confirmada</h2>
+            <p style="font-size:0.95rem;margin-bottom:0.75rem;">${escapeHtml(data.message || 'A equipa / posto fará a ligação.')}</p>
+            <div style="font-size:0.9rem;line-height:1.5;">
+              <div><strong>Código:</strong> <code>${escapeHtml(item.public_code || it.public_code)}</code></div>
+              <div><strong>Estado:</strong> ${escapeHtml(item.status || '')}</div>
+              <div><strong>Local:</strong> ${escapeHtml([item.zone, item.municipio].filter(Boolean).join(', '))}</div>
+              ${item.deixei ? `<div><strong>Onde está:</strong> ${escapeHtml(item.deixei)}</div>` : ''}
+              ${item.partner_name ? `<div><strong>Posto:</strong> ${escapeHtml(item.partner_name)}</div>` : ''}
+            </div>
+            <p style="font-size:0.85rem;color:var(--color-gray-600);margin-top:0.75rem;">
+              O contacto do encontrador não é mostrado publicamente. A equipa Achados AO fará a mediação.
+            </p>
+            <button type="button" class="btn btn-secondary" style="margin-top:0.75rem;" id="challengeCloseBtn">Fechar</button>
+          </div>
+        `;
+        document.getElementById('challengeCloseBtn')?.addEventListener('click', () => {
+          panel.style.display = 'none';
+          panel.innerHTML = '';
+        });
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message || 'Erro de rede')}</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Verificar';
+      }
+    });
   },
 
   openClaimForm(idx) {

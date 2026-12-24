@@ -1,9 +1,10 @@
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
- * Routes: /catalog, /submit, /items/public, /claim, /partner/data, /partner/register,
- *         /admin/data, /cloudinary/sign, /donation-intent, /points/lookup
+ * Routes: /catalog, /submit, /items/public, /items/challenge, /claim, /partner/data,
+ *         /partner/register, /admin/data, /cloudinary/sign, /donation-intent, /points/lookup
  * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
  * Partner self-registration: public apply → pending → admin approve/reject + token once
+ * BI ownership challenge: masked public preview + POST /items/challenge (finder contact never public)
  *
  * Secrets (set via wrangler secret put):
  *   - ADMIN_PASSWORD (required for admin)
@@ -55,6 +56,11 @@ const PARTNER_REG_WINDOW_HOURS = 24;
 /** Max public points lookups per IP per hour */
 const POINTS_LOOKUP_MAX = 10;
 const POINTS_LOOKUP_WINDOW_HOURS = 1;
+/** Max BI ownership challenges per IP per hour */
+const CHALLENGE_MAX = 20;
+const CHALLENGE_WINDOW_HOURS = 1;
+/** Categories that use masked public preview + ownership challenge */
+const CHALLENGE_CATEGORIES = ['bi'];
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -242,8 +248,10 @@ async function handleSubmit(request, env) {
   }
 
   const isPeople = PEOPLE_CATEGORIES.includes(category);
+  const isChallengeCategory = CHALLENGE_CATEGORIES.includes(category);
 
   // For people categories, require basic name fields inside private_data
+  // For BI: store full_name + bi_number privately (masked on public search)
   let privatePayload = {};
   if (isPeople) {
     const pd = private_data && typeof private_data === 'object' ? private_data : {};
@@ -260,6 +268,20 @@ async function handleSubmit(request, env) {
       approx_age: String(pd.approx_age || '').trim(),
       father_contact: String(pd.father_contact || '').trim(),
       notes: String(pd.notes || '').trim()
+    };
+  } else if (isChallengeCategory) {
+    const pd = private_data && typeof private_data === 'object' ? private_data : {};
+    const fullName = String(pd.full_name || '').trim();
+    const biNumber = String(pd.bi_number || '').trim();
+    if (!fullName || fullName.length < 3) {
+      return error('Para Bilhete de Identidade indique o nome completo que aparece no documento.');
+    }
+    if (!biNumber || normalizeBiNumber(biNumber).length < 5) {
+      return error('Para Bilhete de Identidade indique o número do BI.');
+    }
+    privatePayload = {
+      full_name: fullName.slice(0, 120),
+      bi_number: biNumber.slice(0, 40)
     };
   }
 
@@ -398,20 +420,36 @@ async function handlePublicItems(url, env) {
     const questions = parseJsonArray(row.validation_questions_json);
     const claimable = CLAIMABLE_ITEM_STATUSES.includes(row.status);
     const isPeople = PEOPLE_CATEGORIES.includes(row.category);
+    const isChallengeCategory = CHALLENGE_CATEGORIES.includes(row.category);
 
     // Parse private data only server-side; never expose full object or sensitive fields
     let safeName = null;
     let nickname = null;
+    let biMasked = null;
+    let nameMasked = null;
+    let challengeAvailable = false;
     if (isPeople) {
       try {
         const pd = JSON.parse(row.private_data_json || '{}');
         safeName = (pd.first_name || '').trim() || null;
         nickname = (pd.nickname || '').trim() || null;
       } catch (_) {}
+    } else if (isChallengeCategory) {
+      try {
+        const pd = JSON.parse(row.private_data_json || '{}');
+        const fullName = (pd.full_name || '').trim();
+        const biNumber = (pd.bi_number || '').trim();
+        if (fullName && biNumber) {
+          nameMasked = maskName(fullName);
+          biMasked = maskBiNumber(biNumber);
+          challengeAvailable = true;
+        }
+      } catch (_) {}
     }
 
     const has_validation_questions = questions.length > 0;
 
+    // Finder / holder contacts are NEVER public (owner rule 2026-12-24)
     const base = {
       id: row.id,
       public_code: row.public_code,
@@ -428,10 +466,9 @@ async function handlePublicItems(url, env) {
       has_validation_questions,
       is_priority: row.category === 'crianca',
       hold_until: row.hold_until || null,
-      // Public contacts when claimable (finder phone is intentionally public)
-      finder_contact: claimable ? (row.finder_contact || null) : null,
-      finder_whatsapp: claimable ? (row.finder_whatsapp || null) : null,
-      holder_contact: claimable ? (row.holder_contact || null) : null
+      finder_contact: null,
+      finder_whatsapp: null,
+      holder_contact: null
     };
 
     if (isPeople) {
@@ -446,22 +483,136 @@ async function handlePublicItems(url, env) {
         // Never return face photos publicly for people; keep empty list
         photo_urls: [],
         validation_questions: claimable ? questions : [],
-        // Explicit flags for UI
-        is_people: true
+        is_people: true,
+        challenge_required: false,
+        challenge_available: false
       };
     }
 
-    // Objects / documents – existing behaviour
+    if (isChallengeCategory && challengeAvailable) {
+      return {
+        ...base,
+        description_public: row.description_public || 'Bilhete de Identidade',
+        name_masked: nameMasked,
+        bi_masked: biMasked,
+        photo_urls: parseJsonArray(row.photo_urls_json),
+        validation_questions: [],
+        is_people: false,
+        challenge_required: true,
+        challenge_available: true,
+        // Challenge gates contact path; open claim still allowed only after match via UI
+        claimable: false
+      };
+    }
+
+    // Objects / documents without challenge data – existing behaviour (no public contacts)
     return {
       ...base,
       description_public: row.description_public,
       photo_urls: parseJsonArray(row.photo_urls_json),
       validation_questions: claimable ? questions : [],
-      is_people: false
+      is_people: false,
+      challenge_required: false,
+      challenge_available: isChallengeCategory ? false : undefined
     };
   });
 
   return json({ ok: true, items });
+}
+
+// ---------- BI ownership challenge (masked preview → prove full name + BI) ----------
+async function handleChallenge(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return error('JSON inválido');
+  }
+
+  const public_code = String(body.public_code || '').trim().toUpperCase();
+  const full_name = String(body.full_name || '').trim();
+  const bi_number = String(body.bi_number || '').trim();
+
+  if (!public_code || !full_name || !bi_number) {
+    return error('Código, nome completo e número do BI são obrigatórios.');
+  }
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    const rl = await checkRateLimit(env, `challenge:${ip}`, CHALLENGE_MAX, CHALLENGE_WINDOW_HOURS);
+    if (rl.limited) {
+      return error('Demasiadas tentativas. Tente dentro de uma hora.', 429);
+    }
+  }
+
+  const row = await env.DB.prepare(`
+    SELECT id, public_code, category, description_public, zone, municipio, modelo, deixei,
+           provincia, found_date_approx, status, partner_id, private_data_json, hold_until,
+           deleted_at
+    FROM items
+    WHERE public_code = ? AND deleted_at IS NULL
+  `).bind(public_code).first();
+
+  if (!row) {
+    return json({ ok: true, matched: false });
+  }
+
+  if (!CHALLENGE_CATEGORIES.includes(row.category)) {
+    return error('Este item não usa validação por nome/BI.');
+  }
+
+  if (!CLAIMABLE_ITEM_STATUSES.includes(row.status)) {
+    return error('Este item não está disponível para reclamação neste momento.');
+  }
+
+  let pd = {};
+  try {
+    pd = JSON.parse(row.private_data_json || '{}');
+  } catch (_) {}
+
+  const storedName = normalizeName(pd.full_name || '');
+  const storedBi = normalizeBiNumber(pd.bi_number || '');
+  if (!storedName || !storedBi) {
+    return error('Este registo não tem dados de validação. Contacte a equipa Achados AO.');
+  }
+
+  const givenName = normalizeName(full_name);
+  const givenBi = normalizeBiNumber(bi_number);
+
+  // Constant-time-ish compare (both already normalized ASCII-ish)
+  const nameOk = givenName.length === storedName.length && givenName === storedName;
+  const biOk = givenBi.length === storedBi.length && givenBi === storedBi;
+
+  if (!nameOk || !biOk) {
+    return json({ ok: true, matched: false });
+  }
+
+  let partner_name = null;
+  if (row.partner_id) {
+    const p = await env.DB.prepare(`SELECT name FROM partners WHERE id = ?`).bind(row.partner_id).first();
+    partner_name = p?.name || null;
+  }
+
+  // Success: safe fields only — never finder contact
+  return json({
+    ok: true,
+    matched: true,
+    message: 'Correspondência confirmada. A equipa / posto fará a ligação com o encontrador.',
+    item: {
+      public_code: row.public_code,
+      category: row.category,
+      description_public: row.description_public,
+      zone: row.zone,
+      municipio: row.municipio,
+      modelo: row.modelo || null,
+      deixei: row.deixei || null,
+      provincia: row.provincia,
+      found_date_approx: row.found_date_approx,
+      status: row.status,
+      partner_name,
+      hold_until: row.hold_until || null
+    }
+  });
 }
 
 // ---------- Public claim ----------
@@ -538,6 +689,72 @@ function clientIp(request) {
 
 function clip(str, max) {
   return String(str || '').trim().slice(0, max);
+}
+
+/** Normalize full name for challenge compare: upper, collapse spaces */
+function normalizeName(s) {
+  return String(s || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ');
+}
+
+/** Normalize BI number: upper, strip spaces and common separators */
+function normalizeBiNumber(s) {
+  return String(s || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s.\-\/]/g, '');
+}
+
+/** Public mask for name: first 2 letters of first word + ***** */
+function maskName(fullName) {
+  const n = String(fullName || '').trim();
+  if (!n) return null;
+  const first = n.split(/\s+/)[0] || '';
+  const prefix = first.slice(0, 2);
+  return prefix ? prefix + '*****' : '*****';
+}
+
+/** Public mask for BI: first 3 + **** + last 2 */
+function maskBiNumber(bi) {
+  const n = normalizeBiNumber(bi);
+  if (!n || n.length < 5) return n ? n[0] + '****' : null;
+  return n.slice(0, 3) + '****' + n.slice(-2);
+}
+
+async function checkRateLimit(env, key, max, windowHours) {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT count, window_start FROM rate_limits WHERE key = ?`
+    ).bind(key).first();
+
+    const now = new Date();
+    let count = 0;
+    let windowStart = now.toISOString();
+
+    if (row) {
+      const start = new Date(row.window_start);
+      const hours = (now - start) / (1000 * 60 * 60);
+      if (hours < windowHours) {
+        count = row.count || 0;
+        windowStart = row.window_start;
+        if (count >= max) {
+          return { limited: true };
+        }
+      }
+    }
+
+    await env.DB.prepare(
+      `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET count = ?, window_start = ?`
+    ).bind(key, count + 1, windowStart, count + 1, windowStart).run();
+
+    return { limited: false };
+  } catch (e) {
+    console.error('rate limit check failed', e);
+    return { limited: false };
+  }
 }
 
 async function handlePartnerRegister(request, env) {
@@ -721,7 +938,9 @@ async function handlePartner(request, env) {
         validation_questions: parseJsonArray(row.validation_questions_json),
         photo_urls: parseJsonArray(row.photo_urls_json),
         // Partner may see private fields needed for matching (not public)
-        private_data: PEOPLE_CATEGORIES.includes(row.category) ? private_data : undefined
+        private_data: (PEOPLE_CATEGORIES.includes(row.category) || CHALLENGE_CATEGORIES.includes(row.category))
+          ? private_data
+          : undefined
       };
     });
     return json({ ok: true, items });
@@ -1101,7 +1320,7 @@ async function handleAdmin(request, env) {
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
     const items = (results || []).map((row) => {
       let private_data = undefined;
-      if (PEOPLE_CATEGORIES.includes(row.category)) {
+      if (PEOPLE_CATEGORIES.includes(row.category) || CHALLENGE_CATEGORIES.includes(row.category)) {
         try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) { private_data = {}; }
       }
       const holdActive = row.hold_until
@@ -1659,6 +1878,10 @@ export default {
 
       if (path === '/items/public' && request.method === 'GET') {
         return await handlePublicItems(url, env);
+      }
+
+      if (path === '/items/challenge' && request.method === 'POST') {
+        return await handleChallenge(request, env);
       }
 
       if (path === '/claim' && request.method === 'POST') {
