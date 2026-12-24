@@ -517,7 +517,7 @@ const AchadosPublic = {
               : 'Nenhum resultado encontrado com estes filtros.'}</p>
             <p style="font-size:0.85rem;margin-top:0.5rem;">${errMsg
               ? 'Preencha um filtro ou um texto de pesquisa com pelo menos 3 caracteres.'
-              : 'Tente alargar a pesquisa ou registe um objecto encontrado.'}</p>
+              : 'Tente só a categoria, só o município (ex.: Kilamba Kiaxi), ou corrija a palavra-chave. Evite combinar muitos filtros de uma vez.'}</p>
           </div>`;
         return;
       }

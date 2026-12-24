@@ -346,8 +346,20 @@ async function handlePublicItems(url, env) {
     params.push(category);
   }
   if (municipio) {
-    sql += ` AND lower(i.municipio) LIKE ?`;
-    params.push('%' + municipio + '%');
+    // Split on commas so "No Táxi do Golfe 2, Kilamba Kiaxi" matches zone OR município
+    const parts = municipio.split(/[,;/|]+/).map((p) => p.trim()).filter((p) => p.length >= 2);
+    const tokens = parts.length ? parts : [municipio];
+    const orClauses = [];
+    for (const t of tokens) {
+      orClauses.push(
+        `lower(i.municipio) LIKE ?`,
+        `lower(COALESCE(i.zone, '')) LIKE ?`,
+        `lower(COALESCE(i.deixei, '')) LIKE ?`
+      );
+      const like = '%' + t + '%';
+      params.push(like, like, like);
+    }
+    sql += ` AND (${orClauses.join(' OR ')})`;
   }
   if (descricao) {
     sql += ` AND lower(i.description_public) LIKE ?`;
