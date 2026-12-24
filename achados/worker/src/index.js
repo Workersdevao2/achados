@@ -216,7 +216,7 @@ async function handleSubmit(request, env) {
     private_data = null
   } = body;
 
-  if (!category || !description_public || !zone || !municipio || !finder_contact) {
+  if (!category || !description_public || !zone || !finder_contact) {
     return error('Campos obrigatórios em falta');
   }
 
@@ -309,7 +309,8 @@ async function handleSubmit(request, env) {
       validation_questions_json, private_data_json, finder_whatsapp, holder_contact
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
-    id, public_code, category, description_public.trim(), zone.trim(), municipio.trim(),
+    id, public_code, category, description_public.trim(), zone.trim(),
+    (municipio || '').trim() || null,
     (modelo || '').trim() || null, deixeiValue || null,
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
     itemStatus, partnerIdValue, finder_contact.trim(), JSON.stringify(questions),

@@ -400,7 +400,7 @@ const AchadosPublic = {
       };
 
       // Basic client validation: partner no longer required
-      if (!payload.category || !payload.description_public || !payload.zone || !payload.municipio || !payload.finder_contact) {
+      if (!payload.category || !payload.description_public || !payload.zone || !payload.finder_contact) {
         msg.innerHTML = `<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
