@@ -1,9 +1,9 @@
 # Achados AO
 
-Plataforma angolana de perdidos e achados (documentos e bens).
+Plataforma angolana de perdidos e achados (documentos, bens, crianças e pessoas).
 
-**Phase 1–3 + partner self-registration (live as of 2026-12-05)** – Site estático + Cloudflare Worker + D1 only (KV removed). Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados, **candidatura pública a postos parceiros** (pending → admin aprova/rejeita).  
-API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log and Phase 4 candidates.
+**Phase 1–3 + partner self-registration + BI ownership challenge (live as of 2026-12-25)** – Site estático + Cloudflare Worker + D1 only (KV removed). Documentos/objectos + **crianças/pessoas**, carência de 7 dias, confirmação de propriedade, intenções de doação, prioridade a crianças, soft-delete, tokens hashed, uploads Cloudinary assinados, **candidatura pública a postos parceiros**, **desafio de titularidade para BI** (pré-visualização mascarada + prova de nome/nº), fotos públicas de BI só com recorte de face.  
+API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log, continuity rules and next steps.
 
 ## O que está implementado
 
@@ -18,12 +18,19 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 - Hash de tokens de parceiro (`sha256:`; tokens em texto simples são actualizados no primeiro uso)
 - Upload de fotos assinado (Cloudinary) — o secret nunca sai do Worker
 - Categorias **crianca** e **pessoa** com `private_data_json` (nome, alcunha, contacto do responsável — nunca público)
-- Pesquisa pública por nome/alcunha (só campos seguros)
+- Pesquisa pública por nome/alcunha (só campos seguros); filtro de município também cruza `zone` / `deixei`
+- Município **opcional** no registo de item
 - Checkbox obrigatório de confirmação de propriedade (crime se falso)
 - Carência de 7 dias (`hold_until`) após aceitar reclamação — libertável por parceiro, admin ou cron automático
 - Confirmar devolução só após hold expirado/libertado
 - Intenção de doação (`POST /donation-intent`) + página **Apoiar** (`apoiar.html`: Express 10116 + PayPay + formulário); painel admin lista intenções
 - Listagens parceiro/admin priorizam crianças
+- **Contacto do encontrador nunca é público** (só admin / mediação)
+- **BI (Bilhete de Identidade):**
+  - No registo: nome completo + nº do BI guardados em `private_data_json`
+  - Na pesquisa pública: nome e nº **mascarados** + botão “Sou o titular – completar dados”
+  - `POST /items/challenge`: o titular prova nome + nº completos + o seu contacto → cria reclamação para a equipa
+  - Foto pública: só recorte de face (Cloudinary `g_auto:face`); imagem completa só no admin/parceiro
 
 ## Quick start (recursos Cloudflare já existentes)
 
@@ -40,6 +47,7 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 
 - Apenas com assinatura: o browser pede uma assinatura de curta duração ao Worker (`POST /cloudinary/sign`) e depois envia o ficheiro directamente para o Cloudinary.
 - O API secret nunca sai do Worker. Não o coloque em código de cliente nem em repositórios públicos.
+- Para categoria **bi**, a pesquisa pública mostra apenas um thumb centrado no rosto (`c_thumb,g_auto:face,...`). A foto completa continua disponível no painel admin e na área de parceiro.
 
 ## Tokens de parceiro (demo)
 
@@ -60,6 +68,7 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 - URL: `/admin.html` (ou `/admin` se o host fizer rewrite)
 - Password: o valor definido com `wrangler secret put ADMIN_PASSWORD`
 - Sessão: até logout (D1 `admin_sessions`)
+- Vê contacto do encontrador, dados privados de BI e reclamações criadas pelo desafio de titularidade
 
 ## Rotas da API (Worker)
 
@@ -68,17 +77,21 @@ API: `https://achados-api.dioboss15.workers.dev` · See `HANDOFF.md` for ops log
 | GET | `/catalog` | Catálogo (categorias + parceiros) |
 | POST | `/submit` | Registo de item encontrado |
 | GET | `/items/public` | Listagem / pesquisa pública de itens |
+| POST | `/items/challenge` | Desafio de titularidade (BI): prova nome + nº → cria claim |
 | POST | `/claim` | Pedido de devolução (claim) |
 | POST | `/partner/data` | Dados e acções da área de parceiro |
 | POST | `/partner/register` | Candidatura pública a posto parceiro |
 | POST | `/admin/data` | Dados e acções do painel admin |
 | POST | `/cloudinary/sign` | Assinatura de upload (Cloudinary) |
 | POST | `/donation-intent` | Regista intenção de apoio + devolve link externo |
+| GET/POST | `/points/lookup` | Consulta de pontos (com rate limit) |
 
 ## Privacidade
 
-As vistas públicas nunca expõem números de documento, nomes completos, contactos nem fotos legíveis de BI/ID.
-Para crianças/pessoas: só primeiro nome + alcunha (limitado), sem foto de face, sem contacto do responsável, sem `private_data_json`.
+- As vistas públicas **nunca** expõem contacto do encontrador, números de documento completos, nomes completos nem `private_data_json`.
+- **BI:** nome e nº mascarados na pesquisa; foto só com recorte de face; desafio de titularidade cria reclamação interna (equipa media).
+- **Crianças/pessoas:** só primeiro nome + alcunha (limitado), sem foto de face, sem contacto do responsável.
+- O match do desafio de BI é exacto (normalizado); itens BI antigos sem dados privados não têm desafio até serem re-registados ou actualizados.
 
 ## App instalável (PWA)
 
@@ -86,7 +99,7 @@ O site é uma Progressive Web App (online-only). Quando o site em Cloudflare Pag
 
 ### Ficheiros PWA
 - `manifest.webmanifest` — nome, ícones, `start_url` / `scope` relativos
-- `sw.js` — network-first para HTML e JS; cache curto só para CSS/imagens
+- `sw.js` — network-first + `cache: 'no-store'` para HTML e JS; cache curto só para CSS/imagens; `SW_VERSION = achados-ao-v5`
 - `js/pwa.js` — registo do service worker em todas as páginas
 - `assets/icon-192.png`, `assets/icon-512.png` — gerados a partir de `assets/logo.jpeg`
 
@@ -109,12 +122,17 @@ Menu ⋮ → “Instalar aplicação” / “Adicionar ao ecrã principal”.
 Quando a app já está instalada e a correr em modo standalone, os botões “Instalar app” ficam ocultos.
 
 ### Actualizações
-- HTML e JS: sempre da rede (não ficam presos a uma versão antiga).  
+- HTML e JS: sempre da rede (`cache: 'no-store'` — não ficam presos a uma versão antiga).  
 - CSS e imagens: cache local; limpam-se quando o `SW_VERSION` em `sw.js` muda.  
-- Após um deploy no Pages, fechar e reabrir a app instalada (ou um refresh) mostra o conteúdo novo. Não é preciso reinstalar.
+- Após um deploy no Pages, fechar e reabrir a app instalada (ou um hard refresh uma vez) mostra o conteúdo novo. Não é preciso reinstalar.
 
 ### Verificação rápida
 1. Chrome DevTools → Application → Manifest e Service Workers OK.  
 2. Lighthouse → “Installable”.  
 3. Instalar → alterar texto visível no Pages → reabrir a app → conteúdo novo sem reinstalar.  
 4. Admin e área parceiro funcionam dentro da janela standalone.
+
+## Continuidade entre sessões de AI
+
+Este projecto é desenvolvido em várias contas free-tier. A memória fiável é o código + **`HANDOFF.md`**.  
+Qualquer AI nova deve ler `HANDOFF.md` primeiro e actualizar o estado actual depois de cada alteração importante.
