@@ -5,6 +5,81 @@
 
 const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.workers.dev';
 
+/** Categories with masked name/number + ownership challenge (matches Worker) */
+const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
+
+/** Per-category labels for registration + challenge UI */
+const DOC_LABELS = {
+  bi: {
+    title: 'Encontrei um Bilhete de Identidade',
+    intro: 'Registe o nome e o nº do BI nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+    descDefault: 'Bilhete de Identidade',
+    descPlaceholder: 'Ex: Bilhete de Identidade',
+    nameLabel: 'Nome completo no BI *',
+    numberLabel: 'Nº do Bilhete de Identidade *',
+    numberPartial: 'Nº BI (parcial)',
+    namePlaceholder: 'Ex: Mateus António Kilande',
+    numberPlaceholder: 'Ex: 009507278LA049',
+    challengeHint: 'Complete o nome e o número do BI exactamente como no documento.'
+  },
+  passaporte: {
+    title: 'Encontrei um Passaporte',
+    intro: 'Registe o nome e o nº do passaporte nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+    descDefault: 'Passaporte',
+    descPlaceholder: 'Ex: Passaporte',
+    nameLabel: 'Nome completo no passaporte *',
+    numberLabel: 'Nº do Passaporte *',
+    numberPartial: 'Nº passaporte (parcial)',
+    namePlaceholder: 'Ex: Mateus António Kilande',
+    numberPlaceholder: 'Ex: N1234567',
+    challengeHint: 'Complete o nome e o número do passaporte exactamente como no documento.'
+  },
+  carta: {
+    title: 'Encontrei uma Carta de condução',
+    intro: 'Registe o nome e o nº da carta de condução nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+    descDefault: 'Carta de condução',
+    descPlaceholder: 'Ex: Carta de condução',
+    nameLabel: 'Nome completo na carta de condução *',
+    numberLabel: 'Nº da Carta de condução *',
+    numberPartial: 'Nº carta (parcial)',
+    namePlaceholder: 'Ex: Mateus António Kilande',
+    numberPlaceholder: 'Ex: 123456789',
+    challengeHint: 'Complete o nome e o número da carta de condução exactamente como no documento.'
+  },
+  cartoes: {
+    title: 'Encontrei um cartão bancário',
+    intro: 'Registe o nome e o nº do cartão nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+    descDefault: 'Cartão bancário',
+    descPlaceholder: 'Ex: Cartão bancário / carteira',
+    nameLabel: 'Nome no cartão *',
+    numberLabel: 'Nº do cartão bancário *',
+    numberPartial: 'Nº cartão (parcial)',
+    namePlaceholder: 'Ex: Mateus António Kilande',
+    numberPlaceholder: 'Ex: últimos dígitos ou número impresso',
+    challengeHint: 'Complete o nome e o número do cartão exactamente como no documento.'
+  },
+  docs: {
+    title: 'Encontrei um documento académico / profissional',
+    intro: 'Registe o nome e o nº / referência do documento nos campos privados. A pesquisa pública mostra só uma versão mascarada; o titular confirma ao completar os dados.',
+    descDefault: 'Documento académico / profissional',
+    descPlaceholder: 'Ex: Diploma, certificado, cédula profissional…',
+    nameLabel: 'Nome no documento *',
+    numberLabel: 'Nº / referência do documento *',
+    numberPartial: 'Nº documento (parcial)',
+    namePlaceholder: 'Ex: Mateus António Kilande',
+    numberPlaceholder: 'Ex: número ou referência impressa',
+    challengeHint: 'Complete o nome e o número / referência exactamente como no documento.'
+  }
+};
+
+function isChallengeCategory(cat) {
+  return CHALLENGE_CATEGORIES.includes(cat);
+}
+
+function docLabels(cat) {
+  return DOC_LABELS[cat] || DOC_LABELS.bi;
+}
+
 // Fallback demo catalog when Worker is not yet deployed
 const DEMO_CATALOG = {
   categories: [
@@ -233,20 +308,23 @@ const AchadosPublic = {
 
     const toggleCategoryFields = () => {
       const isPeople = catSelect.value === 'crianca' || catSelect.value === 'pessoa';
-      const isBi = catSelect.value === 'bi';
-      const c = isPeople ? COPY.people : (isBi ? COPY.bi : COPY.object);
+      const isDoc = isChallengeCategory(catSelect.value);
+      const labels = isDoc ? docLabels(catSelect.value) : null;
+      const c = isPeople ? COPY.people : (isDoc ? COPY.bi : COPY.object);
 
       if (peopleBlock) peopleBlock.style.display = isPeople ? 'block' : 'none';
-      if (biBlock) biBlock.style.display = isBi ? 'block' : 'none';
+      if (biBlock) biBlock.style.display = isDoc ? 'block' : 'none';
       if (objectOnly) objectOnly.style.display = isPeople ? 'none' : 'block';
 
-      if (pageTitle) pageTitle.textContent = c.title;
-      if (pageIntro) pageIntro.textContent = c.intro;
-      if (descInput) descInput.placeholder = c.descPlaceholder;
+      if (pageTitle) pageTitle.textContent = labels ? labels.title : c.title;
+      if (pageIntro) pageIntro.textContent = labels ? labels.intro : c.intro;
+      if (descInput) descInput.placeholder = labels ? labels.descPlaceholder : c.descPlaceholder;
       if (descHint) descHint.textContent = c.descHint;
       if (partnerHint) partnerHint.textContent = c.partnerHint;
       if (photoHint) photoHint.textContent = c.photoHint;
-      if (vqHint) vqHint.textContent = c.vqHint;
+      if (vqHint) vqHint.textContent = isDoc
+        ? 'Opcional. A validação principal é pelo nome + número do documento.'
+        : c.vqHint;
       if (vq1) vq1.placeholder = c.vq1;
       if (vq2) vq2.placeholder = c.vq2;
       if (vq3) vq3.placeholder = c.vq3;
@@ -262,9 +340,21 @@ const AchadosPublic = {
       setText('holderContactLabel', c.holderContactLabel);
       setText('holderContactHint', c.holderContactHint);
 
-      // Default public description for BI
-      if (isBi && descInput && !descInput.value.trim()) {
-        descInput.value = 'Bilhete de Identidade';
+      // Dynamic private-field labels for document categories
+      if (isDoc && labels) {
+        const nameLab = document.querySelector('label[for="bi_full_name"]');
+        const numLab = document.querySelector('label[for="bi_number"]');
+        const nameInp = document.getElementById('bi_full_name');
+        const numInp = document.getElementById('bi_number');
+        if (nameLab) nameLab.textContent = labels.nameLabel;
+        if (numLab) numLab.textContent = labels.numberLabel;
+        if (nameInp) nameInp.placeholder = labels.namePlaceholder;
+        if (numInp) numInp.placeholder = labels.numberPlaceholder;
+      }
+
+      // Default public description for document categories
+      if (isDoc && labels && descInput && !descInput.value.trim()) {
+        descInput.value = labels.descDefault;
       }
     };
     catSelect.addEventListener('change', toggleCategoryFields);
@@ -337,7 +427,7 @@ const AchadosPublic = {
         .slice(0, 3);
 
       const isPeople = form.category.value === 'crianca' || form.category.value === 'pessoa';
-      const isBi = form.category.value === 'bi';
+      const isDoc = isChallengeCategory(form.category.value);
       let private_data = null;
       if (isPeople) {
         private_data = {
@@ -348,7 +438,7 @@ const AchadosPublic = {
           father_contact: (document.getElementById('pd_father_contact')?.value || '').trim(),
           notes: (document.getElementById('pd_notes')?.value || '').trim()
         };
-      } else if (isBi) {
+      } else if (isDoc) {
         private_data = {
           full_name: (document.getElementById('bi_full_name')?.value || '').trim(),
           bi_number: (document.getElementById('bi_number')?.value || '').trim()
@@ -418,14 +508,14 @@ const AchadosPublic = {
         btn.textContent = 'Registar achado';
         return;
       }
-      if (isBi && (!private_data.full_name || private_data.full_name.length < 3)) {
-        msg.innerHTML = `<div class="alert alert-danger">Indique o nome completo que aparece no BI.</div>`;
+      if (isDoc && (!private_data.full_name || private_data.full_name.length < 3)) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o nome completo que aparece no documento.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
         return;
       }
-      if (isBi && (!private_data.bi_number || private_data.bi_number.replace(/[\s.\-\/]/g, '').length < 5)) {
-        msg.innerHTML = `<div class="alert alert-danger">Indique o número do Bilhete de Identidade.</div>`;
+      if (isDoc && (!private_data.bi_number || private_data.bi_number.replace(/[\s.\-\/]/g, '').length < 5)) {
+        msg.innerHTML = `<div class="alert alert-danger">Indique o número / referência do documento.</div>`;
         btn.disabled = false;
         btn.textContent = 'Registar achado';
         return;
@@ -575,7 +665,7 @@ const AchadosPublic = {
               ${it.challenge_required && it.challenge_available ? `
                 <div style="margin:0.5rem 0;padding:0.6rem 0.75rem;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-size:0.9rem;">
                   <div>Nome (parcial): <strong>${escapeHtml(it.name_masked || '*****')}</strong></div>
-                  <div style="margin-top:0.25rem;">Nº BI (parcial): <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
+                  <div style="margin-top:0.25rem;">${escapeHtml(docLabels(it.category).numberPartial)}: <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
                 </div>
               ` : ''}
               ${Array.isArray(it.photo_urls) && it.photo_urls.length ? `
@@ -631,28 +721,30 @@ const AchadosPublic = {
     const panel = document.getElementById('claimPanel');
     if (!it || !panel) return;
 
+    const labels = docLabels(it.category);
+
     panel.style.display = 'block';
     panel.innerHTML = `
       <div class="form-card">
         <h2 style="font-size:1.1rem;font-weight:800;margin-bottom:0.35rem;">Confirmar titularidade: ${escapeHtml(it.public_code)}</h2>
         <p style="font-size:0.9rem;color:var(--color-gray-500);margin-bottom:0.75rem;">
-          Complete o nome e o número do BI exactamente como no documento.
+          ${escapeHtml(labels.challengeHint)}
           Se corresponder, a reclamação vai para a equipa (o contacto do encontrador não é público).
         </p>
         <div style="margin-bottom:1rem;padding:0.6rem 0.75rem;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;font-size:0.9rem;">
           <div>Nome (parcial): <strong>${escapeHtml(it.name_masked || '*****')}</strong></div>
-          <div style="margin-top:0.25rem;">Nº BI (parcial): <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
+          <div style="margin-top:0.25rem;">${escapeHtml(labels.numberPartial)}: <strong>${escapeHtml(it.bi_masked || '*****')}</strong></div>
         </div>
         <form id="challengeForm">
           <div class="form-group">
-            <label for="challenge_full_name">Nome completo no BI *</label>
+            <label for="challenge_full_name">${escapeHtml(labels.nameLabel)}</label>
             <input type="text" id="challenge_full_name" class="form-control" required maxlength="120"
-              placeholder="Ex: Mateus António Kilande" autocomplete="off" />
+              placeholder="${escapeHtml(labels.namePlaceholder)}" autocomplete="off" />
           </div>
           <div class="form-group">
-            <label for="challenge_bi_number">Nº do Bilhete de Identidade *</label>
+            <label for="challenge_bi_number">${escapeHtml(labels.numberLabel)}</label>
             <input type="text" id="challenge_bi_number" class="form-control" required maxlength="40"
-              placeholder="Ex: 009507278LA049" autocomplete="off" />
+              placeholder="${escapeHtml(labels.numberPlaceholder)}" autocomplete="off" />
           </div>
           <div class="form-group">
             <label for="challenge_contact">O seu contacto (telefone / WhatsApp) *</label>
@@ -683,7 +775,7 @@ const AchadosPublic = {
       const claimant_contact = (document.getElementById('challenge_contact')?.value || '').trim();
 
       if (!full_name || !bi_number) {
-        msg.innerHTML = `<div class="alert alert-danger">Preencha o nome e o número do BI.</div>`;
+        msg.innerHTML = `<div class="alert alert-danger">Preencha o nome e o número do documento.</div>`;
         return;
       }
       if (!claimant_contact || claimant_contact.length < 5) {
@@ -711,7 +803,7 @@ const AchadosPublic = {
           throw new Error(data.error || 'Falha na verificação');
         }
         if (!data.matched) {
-          msg.innerHTML = `<div class="alert alert-danger">Os dados não correspondem. Verifique o nome e o número exactamente como no BI.</div>`;
+          msg.innerHTML = `<div class="alert alert-danger">Os dados não correspondem. Verifique o nome e o número exactamente como no documento.</div>`;
           btn.disabled = false;
           btn.textContent = 'Verificar e reclamar';
           return;

@@ -24,14 +24,15 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only (KV removed 2026-12-13) |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | BI name mask per-word (first 2 letters each); accent-insensitive challenge match; face-only public BI photos; SW v5 no-store |
-| **Deploy note** | **Worker must be redeployed** for the new `maskName` / `normalizeName` (accents). Static unchanged. |
+| **Last major features** | Challenge+mask extended to passaporte/carta/cartoes/docs; per-word name mask; accent-insensitive match; face-crop only for photo-IDs |
+| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/public.js`, `encontrei.html`). |
 
 ### What is live and working
 
 - Public search with AND filters; município filter also matches `zone` / `deixei` (token-split on `,; / |`)
 - Finder contact **never** returned on public endpoints
-- Category `bi`: private `full_name` + `bi_number` in `private_data_json`; public shows **per-word** masked name (e.g. `In**** Cr******* Mu*****`) + masked BI + challenge UI
+- Challenge categories: `bi`, `passaporte`, `carta`, `cartoes`, `docs` — private `full_name` + `bi_number`; public **per-word** name mask + doc-number mask + challenge UI
+- Face-crop public photos only for `bi` / `passaporte` / `carta`; `cartoes` / `docs` keep normal public photos
 - Challenge name compare is accent-insensitive (`Inácio` ≡ `Inacio`) via NFD strip
 - Successful `POST /items/challenge` creates a `claims` row (`pendente`) with claimant contact so admin sees it under Reclamações
 - Public BI photos: Cloudinary face crop only (`c_thumb,g_auto:face,w_200,h_200,z_1.2`) — admin/partner keep full original
@@ -59,6 +60,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Change | Files | Notes |
 |--------|--------|------|
+| Challenge+mask extended to passaporte, carta, cartoes, docs (same private fields, dynamic labels, face-crop only for photo-IDs) | `worker/src/index.js`, `js/public.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | BI public name mask: first 2 letters of **each** word + length-based stars; short-name rules; accent-insensitive challenge match | `worker/src/index.js` only | Owner request 2026-12-25; deploy Worker |
 | Public search município also matches zone/deixei; form hint + empty-state tip | `worker/src/index.js`, `pesquisar.html`, `js/public.js` | Fixed false negatives when user pastes full address into município |
 | BI ownership challenge (masked name/BI + prove full data) | Worker + `encontrei.html` + `js/public.js` + `js/admin.js` | Owner audio requirement |

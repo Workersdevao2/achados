@@ -60,7 +60,9 @@ const POINTS_LOOKUP_WINDOW_HOURS = 1;
 const CHALLENGE_MAX = 20;
 const CHALLENGE_WINDOW_HOURS = 1;
 /** Categories that use masked public preview + ownership challenge */
-const CHALLENGE_CATEGORIES = ['bi'];
+const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
+/** Photo-ID categories: public photos are face-crop only */
+const FACE_CROP_CATEGORIES = ['bi', 'passaporte', 'carta'];
 
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
@@ -274,10 +276,10 @@ async function handleSubmit(request, env) {
     const fullName = String(pd.full_name || '').trim();
     const biNumber = String(pd.bi_number || '').trim();
     if (!fullName || fullName.length < 3) {
-      return error('Para Bilhete de Identidade indique o nome completo que aparece no documento.');
+      return error('Indique o nome completo que aparece no documento.');
     }
     if (!biNumber || normalizeBiNumber(biNumber).length < 5) {
-      return error('Para Bilhete de Identidade indique o número do BI.');
+      return error('Indique o número / referência do documento.');
     }
     privatePayload = {
       full_name: fullName.slice(0, 120),
@@ -491,13 +493,16 @@ async function handlePublicItems(url, env) {
     }
 
     if (isChallengeCategory && challengeAvailable) {
+      const useFaceCrop = FACE_CROP_CATEGORIES.includes(row.category);
       return {
         ...base,
-        description_public: row.description_public || 'Bilhete de Identidade',
+        description_public: row.description_public || row.category,
         name_masked: nameMasked,
         bi_masked: biMasked,
-        // Face crop only — full document stays admin/partner-only
-        photo_urls: publicBiPhotoUrls(row.photo_urls_json),
+        // Photo-ID cats: face crop only. cartoes/docs: normal public photos.
+        photo_urls: useFaceCrop
+          ? publicBiPhotoUrls(row.photo_urls_json)
+          : parseJsonArray(row.photo_urls_json),
         validation_questions: [],
         is_people: false,
         challenge_required: true,
@@ -508,11 +513,12 @@ async function handlePublicItems(url, env) {
     }
 
     // Objects / documents without challenge data – existing behaviour (no public contacts)
-    // BI without private data still gets face-only photos if any were uploaded
+    // Photo-ID without private data still gets face-only photos if any were uploaded
+    const useFaceCropFallback = FACE_CROP_CATEGORIES.includes(row.category);
     return {
       ...base,
       description_public: row.description_public,
-      photo_urls: isChallengeCategory
+      photo_urls: useFaceCropFallback
         ? publicBiPhotoUrls(row.photo_urls_json)
         : parseJsonArray(row.photo_urls_json),
       validation_questions: claimable ? questions : [],
@@ -570,7 +576,7 @@ async function handleChallenge(request, env) {
   }
 
   if (!CHALLENGE_CATEGORIES.includes(row.category)) {
-    return error('Este item não usa validação por nome/BI.');
+    return error('Este item não usa validação por nome/número do documento.');
   }
 
   if (!CLAIMABLE_ITEM_STATUSES.includes(row.status)) {
