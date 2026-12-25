@@ -229,10 +229,11 @@ const AdminApp = {
                ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
              </div>`
           : '';
-        const biInfo = (it.category === 'bi' && (pd.full_name || pd.bi_number))
+        const CHALLENGE_CATS = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
+        const biInfo = (CHALLENGE_CATS.includes(it.category) && (pd.full_name || pd.date_of_birth || pd.bi_number))
           ? `<div style="font-size:0.85rem;margin-top:0.2rem;color:#92400e;">
-               BI: <strong>${escapeHtml(pd.full_name || '—')}</strong>
-               · Nº <code>${escapeHtml(pd.bi_number || '—')}</code>
+               Doc: <strong>${escapeHtml(pd.full_name || '—')}</strong>
+               · DN <code>${escapeHtml(pd.date_of_birth || pd.bi_number || '—')}</code>
              </div>`
           : '';
         const contactInfo = adminContactBlock(it);

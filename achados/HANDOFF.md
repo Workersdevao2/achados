@@ -24,34 +24,34 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only (KV removed 2026-12-13) |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Challenge+mask extended to passaporte/carta/cartoes/docs; per-word name mask; accent-insensitive match; face-crop only for photo-IDs |
-| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/public.js`, `encontrei.html`). |
+| **Last major features** | Challenge uses **full name + date of birth** (not BI number); validation Qs are public for claimer; real answers stored in claims |
+| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html`). |
 
 ### What is live and working
 
 - Public search with AND filters; município filter also matches `zone` / `deixei` (token-split on `,; / |`)
 - Finder contact **never** returned on public endpoints
-- Challenge categories: `bi`, `passaporte`, `carta`, `cartoes`, `docs` — private `full_name` + `bi_number`; public **per-word** name mask + doc-number mask + challenge UI
+- Challenge categories: `bi`, `passaporte`, `carta`, `cartoes`, `docs` — private `full_name` + `date_of_birth` (ISO); public **per-word** name mask + DOB mask always `**/**/****` + challenge UI
+- Claimer challenge form: full name + DOB + answers to finder’s validation questions + contact
+- Validation questions labelled **públicas** on Encontrei; shown only inside challenge form (not on search cards)
+- Successful `POST /items/challenge` stores **real answers aligned to questions** in `answers_json` (admin Reclamações Q→A pairing fixed)
 - Face-crop public photos only for `bi` / `passaporte` / `carta`; `cartoes` / `docs` keep normal public photos
-- Challenge name compare is accent-insensitive (`Inácio` ≡ `Inacio`) via NFD strip
-- Successful `POST /items/challenge` creates a `claims` row (`pendente`) with claimant contact so admin sees it under Reclamações
-- Public BI photos: Cloudinary face crop only (`c_thumb,g_auto:face,w_200,h_200,z_1.2`) — admin/partner keep full original
+- Challenge name compare is accent-insensitive (`Inácio` ≡ `Inacio`) via NFD strip; DOB exact ISO match
 - Município optional on Encontrei registration
 - PWA: `SW_VERSION = achados-ao-v5`, network-first + `cache: 'no-store'` for HTML/JS
 - Children/people, 7-day hold, partner self-registration, donation intent, soft-delete purge — all as before
 
 ### Known limitations / open points
 
-- Legacy BI items registered **before** the challenge feature have no private name/BI → no challenge UI until re-registered or backfilled
-- Challenge match is exact after accent-strip + upper + collapsed spaces — no fuzzy/typo tolerance
+- Any pre-DOB challenge items (with `bi_number` only) will show as “sem dados de validação” until re-registered (owner confirmed no live registrations at change time)
+- Challenge match is exact after accent-strip + upper + collapsed spaces — no fuzzy/typo tolerance; DOB exact only
 - Face crop can still miss on some angles/rotations (Cloudinary falls back to centre crop)
-- Owner liked the recent BI flow; no further product change requested at last check
 - Real PayPay API (donation Phase B) still pending owner credentials
 
 ### Immediate next action for a new AI
 
-1. Confirm with human what is still broken or desired.
-2. If nothing urgent: ask whether to improve face crop, add admin backfill for legacy BI private data, or move to another Phase 4 item.
+1. Confirm deploy of Worker + static after this session.
+2. Smoke-test: register a BI with name+DOB + 1–2 validation Qs → search → challenge with correct name/DOB + answers → admin Reclamações shows real Q→A.
 3. Always: clarify → plan minimal diffs → wait for approval → implement → **update this HANDOFF in the same session**.
 
 ---
@@ -60,6 +60,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Change | Files | Notes |
 |--------|--------|------|
+| Challenge private field: BI number → **date of birth**; validation Qs públicas; claimer answers stored for admin Reclamações | `worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | Challenge+mask extended to passaporte, carta, cartoes, docs (same private fields, dynamic labels, face-crop only for photo-IDs) | `worker/src/index.js`, `js/public.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | BI public name mask: first 2 letters of **each** word + length-based stars; short-name rules; accent-insensitive challenge match | `worker/src/index.js` only | Owner request 2026-12-25; deploy Worker |
 | Public search município also matches zone/deixei; form hint + empty-state tip | `worker/src/index.js`, `pesquisar.html`, `js/public.js` | Fixed false negatives when user pastes full address into município |

@@ -253,7 +253,7 @@ async function handleSubmit(request, env) {
   const isChallengeCategory = CHALLENGE_CATEGORIES.includes(category);
 
   // For people categories, require basic name fields inside private_data
-  // For BI: store full_name + bi_number privately (masked on public search)
+  // For challenge docs: store full_name + date_of_birth privately (masked on public search)
   let privatePayload = {};
   if (isPeople) {
     const pd = private_data && typeof private_data === 'object' ? private_data : {};
@@ -274,16 +274,16 @@ async function handleSubmit(request, env) {
   } else if (isChallengeCategory) {
     const pd = private_data && typeof private_data === 'object' ? private_data : {};
     const fullName = String(pd.full_name || '').trim();
-    const biNumber = String(pd.bi_number || '').trim();
+    const dob = normalizeDob(pd.date_of_birth);
     if (!fullName || fullName.length < 3) {
       return error('Indique o nome completo que aparece no documento.');
     }
-    if (!biNumber || normalizeBiNumber(biNumber).length < 5) {
-      return error('Indique o número / referência do documento.');
+    if (!dob) {
+      return error('Indique a data de nascimento que aparece no documento (AAAA-MM-DD).');
     }
     privatePayload = {
       full_name: fullName.slice(0, 120),
-      bi_number: biNumber.slice(0, 40)
+      date_of_birth: dob
     };
   }
 
@@ -441,10 +441,10 @@ async function handlePublicItems(url, env) {
       try {
         const pd = JSON.parse(row.private_data_json || '{}');
         const fullName = (pd.full_name || '').trim();
-        const biNumber = (pd.bi_number || '').trim();
-        if (fullName && biNumber) {
+        const dob = normalizeDob(pd.date_of_birth);
+        if (fullName && dob) {
           nameMasked = maskName(fullName);
-          biMasked = maskBiNumber(biNumber);
+          biMasked = '**/**/****'; // dob_masked (no leak)
           challengeAvailable = true;
         }
       } catch (_) {}
@@ -498,12 +498,14 @@ async function handlePublicItems(url, env) {
         ...base,
         description_public: row.description_public || row.category,
         name_masked: nameMasked,
-        bi_masked: biMasked,
+        bi_masked: biMasked, // always **/**/**** for DOB (field name kept for client compat)
+        dob_masked: biMasked,
         // Photo-ID cats: face crop only. cartoes/docs: normal public photos.
         photo_urls: useFaceCrop
           ? publicBiPhotoUrls(row.photo_urls_json)
           : parseJsonArray(row.photo_urls_json),
-        validation_questions: [],
+        // Returned so challenge form can render answer fields; search card does not display them
+        validation_questions: questions,
         is_people: false,
         challenge_required: true,
         challenge_available: true,
@@ -531,7 +533,7 @@ async function handlePublicItems(url, env) {
   return json({ ok: true, items });
 }
 
-// ---------- BI ownership challenge (masked preview → prove full name + BI) ----------
+// ---------- Ownership challenge (masked preview → prove full name + date of birth) ----------
 async function handleChallenge(request, env) {
   let body;
   try {
@@ -542,11 +544,12 @@ async function handleChallenge(request, env) {
 
   const public_code = String(body.public_code || '').trim().toUpperCase();
   const full_name = String(body.full_name || '').trim();
-  const bi_number = String(body.bi_number || '').trim();
+  const date_of_birth = normalizeDob(body.date_of_birth);
   const claimant_contact = String(body.claimant_contact || '').trim();
+  const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
 
-  if (!public_code || !full_name || !bi_number) {
-    return error('Código, nome completo e número do BI são obrigatórios.');
+  if (!public_code || !full_name || !date_of_birth) {
+    return error('Código, nome completo e data de nascimento são obrigatórios.');
   }
   if (!claimant_contact || claimant_contact.length < 5) {
     return error('Indique o seu contacto (telefone / WhatsApp) para a equipa o contactar.');
@@ -566,7 +569,7 @@ async function handleChallenge(request, env) {
   const row = await env.DB.prepare(`
     SELECT id, public_code, category, description_public, zone, municipio, modelo, deixei,
            provincia, found_date_approx, status, partner_id, private_data_json, hold_until,
-           deleted_at
+           validation_questions_json, deleted_at
     FROM items
     WHERE public_code = ? AND deleted_at IS NULL
   `).bind(public_code).first();
@@ -576,7 +579,7 @@ async function handleChallenge(request, env) {
   }
 
   if (!CHALLENGE_CATEGORIES.includes(row.category)) {
-    return error('Este item não usa validação por nome/número do documento.');
+    return error('Este item não usa validação por nome/data de nascimento do documento.');
   }
 
   if (!CLAIMABLE_ITEM_STATUSES.includes(row.status)) {
@@ -589,19 +592,18 @@ async function handleChallenge(request, env) {
   } catch (_) {}
 
   const storedName = normalizeName(pd.full_name || '');
-  const storedBi = normalizeBiNumber(pd.bi_number || '');
-  if (!storedName || !storedBi) {
+  const storedDob = normalizeDob(pd.date_of_birth);
+  if (!storedName || !storedDob) {
     return error('Este registo não tem dados de validação. Contacte a equipa Achados AO.');
   }
 
   const givenName = normalizeName(full_name);
-  const givenBi = normalizeBiNumber(bi_number);
 
-  // Constant-time-ish compare (both already normalized ASCII-ish)
+  // Exact match after normalize (name accent-insensitive; DOB exact ISO)
   const nameOk = givenName.length === storedName.length && givenName === storedName;
-  const biOk = givenBi.length === storedBi.length && givenBi === storedBi;
+  const dobOk = date_of_birth === storedDob;
 
-  if (!nameOk || !biOk) {
+  if (!nameOk || !dobOk) {
     return json({ ok: true, matched: false });
   }
 
@@ -614,11 +616,14 @@ async function handleChallenge(request, env) {
     return error('Este item já tem o máximo de reclamações em aberto. Contacte a equipa Achados AO.', 409);
   }
 
+  // Align answers to the item's real validation questions (fixes admin Q→A pairing)
+  const questions = parseJsonArray(row.validation_questions_json);
+  const answers = questions.map((_, i) => {
+    const a = rawAnswers[i];
+    return typeof a === 'string' ? a.trim().slice(0, 200) : '';
+  });
+
   const claimId = generateId();
-  const answers = [
-    'challenge_verified: name+BI',
-    'full_name_submitted: ' + full_name.slice(0, 80)
-  ];
   await env.DB.prepare(`
     INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status)
     VALUES (?, ?, ?, ?, ?, 'pendente')
@@ -742,12 +747,30 @@ function normalizeName(s) {
     .replace(/\s+/g, ' ');
 }
 
-/** Normalize BI number: upper, strip spaces and common separators */
+/** Normalize BI number: upper, strip spaces and common separators (legacy helper) */
 function normalizeBiNumber(s) {
   return String(s || '')
     .trim()
     .toUpperCase()
     .replace(/[\s.\-\/]/g, '');
+}
+
+/**
+ * Normalize / validate date of birth as ISO YYYY-MM-DD.
+ * Accepts only a real calendar date in a reasonable person range (1920–today).
+ * Returns the ISO string or null if invalid.
+ */
+function normalizeDob(s) {
+  const raw = String(s || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [y, m, d] = raw.split('-').map(Number);
+  if (y < 1920 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  if (raw > todayIso) return null;
+  return raw;
 }
 
 /**

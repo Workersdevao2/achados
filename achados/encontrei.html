@@ -94,16 +94,16 @@
 
           <div id="biFields" style="display:none;border:1px solid #fde68a;background:#fffbeb;border-radius:10px;padding:1rem;margin-bottom:1rem;">
             <p style="font-size:0.9rem;margin-bottom:0.75rem;color:#92400e;">
-              <strong id="docPrivateTitle">Dados do documento (privados)</strong>: o nome e o número completos ficam só no servidor.
-              Na pesquisa pública aparecem mascarados (ex.: In**** Cr**** · 009****49). O titular confirma a propriedade ao completar os dados.
+              <strong id="docPrivateTitle">Dados do documento (privados)</strong>: o nome e a data de nascimento completos ficam só no servidor.
+              Na pesquisa pública aparecem mascarados (ex.: In**** Cr**** · **/**/****). O titular confirma a propriedade ao completar os dados.
             </p>
             <div class="form-group">
               <label for="bi_full_name">Nome completo no documento *</label>
               <input type="text" id="bi_full_name" class="form-control" maxlength="120" placeholder="Ex: Mateus António Kilande" autocomplete="off" />
             </div>
             <div class="form-group" style="margin-bottom:0;">
-              <label for="bi_number">Nº / referência do documento *</label>
-              <input type="text" id="bi_number" class="form-control" maxlength="40" placeholder="Ex: 009507278LA049" autocomplete="off" />
+              <label for="bi_dob">Data de nascimento no documento *</label>
+              <input type="date" id="bi_dob" class="form-control" autocomplete="off" />
             </div>
           </div>
 
@@ -245,11 +245,11 @@
           </div>
 
           <div class="form-group" style="margin-bottom:0;">
-            <label>Perguntas de validação (privadas, opcional)</label>
-            <p id="vqHint" class="hint" style="margin-bottom:0.5rem;">Até 3 perguntas que só o verdadeiro dono deve saber. Não são públicas.</p>
-            <input type="text" id="vq1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Qual a cor da capa?" />
-            <input type="text" id="vq2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Últimos 4 dígitos do número?" />
-            <input type="text" id="vq3" class="form-control" maxlength="120" placeholder="Ex: O que estava dentro?" />
+            <label>Perguntas de validação (públicas, opcional)</label>
+            <p id="vqHint" class="hint" style="margin-bottom:0.5rem;">Visíveis na reclamação para o titular responder. Evite dados que identifiquem demais o documento.</p>
+            <input type="text" id="vq1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Qual a cor da capa do BI?" />
+            <input type="text" id="vq2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" placeholder="Ex: Outro detalhe só o dono sabe?" />
+            <input type="text" id="vq3" class="form-control" maxlength="120" placeholder="Ex: Em que ano foi emitido?" />
           </div>
         </fieldset>
 
