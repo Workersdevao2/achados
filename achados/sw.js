@@ -2,7 +2,7 @@
    Goal: installed PWA always reflects the latest Cloudflare Pages deploy.
    Static assets (CSS, images, icons) may be cached briefly; navigations never.
 */
-const SW_VERSION = 'achados-ao-v4';
+const SW_VERSION = 'achados-ao-v5';
 const STATIC_CACHE = `static-${SW_VERSION}`;
 
 // Only cache these path prefixes as static (revisioned by filename when possible)
@@ -76,7 +76,9 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirst(request) {
   try {
-    const response = await fetch(request);
+    // Bypass HTTP disk cache so soft reloads / PWA reopen get latest HTML+JS from Pages
+    // (plain fetch() still honours Cache-Control and caused "only after hard reload" staleness)
+    const response = await fetch(request, { cache: 'no-store' });
     return response;
   } catch (err) {
     // Online-only product: no offline shell. Fail visibly.
