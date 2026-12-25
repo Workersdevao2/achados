@@ -24,14 +24,15 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only (KV removed 2026-12-13) |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | BI masked preview + challenge → claim; face-only public BI photos; município optional; SW v5 no-store |
-| **Deploy note** | Confirm Worker + Pages are both deployed for the latest static changes (`public.js`, `encontrei.html`, `sw.js`, `pesquisar.html`) |
+| **Last major features** | BI name mask per-word (first 2 letters each); accent-insensitive challenge match; face-only public BI photos; SW v5 no-store |
+| **Deploy note** | **Worker must be redeployed** for the new `maskName` / `normalizeName` (accents). Static unchanged. |
 
 ### What is live and working
 
 - Public search with AND filters; município filter also matches `zone` / `deixei` (token-split on `,; / |`)
 - Finder contact **never** returned on public endpoints
-- Category `bi`: private `full_name` + `bi_number` in `private_data_json`; public shows masked name/BI + challenge UI
+- Category `bi`: private `full_name` + `bi_number` in `private_data_json`; public shows **per-word** masked name (e.g. `In**** Cr******* Mu*****`) + masked BI + challenge UI
+- Challenge name compare is accent-insensitive (`Inácio` ≡ `Inacio`) via NFD strip
 - Successful `POST /items/challenge` creates a `claims` row (`pendente`) with claimant contact so admin sees it under Reclamações
 - Public BI photos: Cloudinary face crop only (`c_thumb,g_auto:face,w_200,h_200,z_1.2`) — admin/partner keep full original
 - Município optional on Encontrei registration
@@ -41,7 +42,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 ### Known limitations / open points
 
 - Legacy BI items registered **before** the challenge feature have no private name/BI → no challenge UI until re-registered or backfilled
-- Challenge match is exact (normalized upper + collapsed spaces) — no fuzzy/typo tolerance
+- Challenge match is exact after accent-strip + upper + collapsed spaces — no fuzzy/typo tolerance
 - Face crop can still miss on some angles/rotations (Cloudinary falls back to centre crop)
 - Owner liked the recent BI flow; no further product change requested at last check
 - Real PayPay API (donation Phase B) still pending owner credentials
@@ -58,6 +59,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Change | Files | Notes |
 |--------|--------|------|
+| BI public name mask: first 2 letters of **each** word + length-based stars; short-name rules; accent-insensitive challenge match | `worker/src/index.js` only | Owner request 2026-12-25; deploy Worker |
 | Public search município also matches zone/deixei; form hint + empty-state tip | `worker/src/index.js`, `pesquisar.html`, `js/public.js` | Fixed false negatives when user pastes full address into município |
 | BI ownership challenge (masked name/BI + prove full data) | Worker + `encontrei.html` + `js/public.js` + `js/admin.js` | Owner audio requirement |
 | Challenge success creates claim with claimant contact | Worker + `public.js` | So admin Reclamações is not empty after challenge |

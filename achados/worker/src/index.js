@@ -723,9 +723,14 @@ function clip(str, max) {
   return String(str || '').trim().slice(0, max);
 }
 
-/** Normalize full name for challenge compare: upper, collapse spaces */
+/** Strip combining diacritical marks (Inácio → Inacio, João → Joao). Workers-safe. */
+function stripDiacritics(s) {
+  return String(s || '').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** Normalize full name for challenge compare: strip accents, upper, collapse spaces */
 function normalizeName(s) {
-  return String(s || '')
+  return stripDiacritics(String(s || ''))
     .trim()
     .toUpperCase()
     .replace(/\s+/g, ' ');
@@ -739,13 +744,25 @@ function normalizeBiNumber(s) {
     .replace(/[\s.\-\/]/g, '');
 }
 
-/** Public mask for name: first 2 letters of first word + ***** */
+/**
+ * Public mask for name: first 2 letters of each word + stars for the rest.
+ * Short words: len1 → X*, len2 → X**, len3 → X***.
+ * Original casing kept on the visible prefix.
+ */
 function maskName(fullName) {
   const n = String(fullName || '').trim();
   if (!n) return null;
-  const first = n.split(/\s+/)[0] || '';
-  const prefix = first.slice(0, 2);
-  return prefix ? prefix + '*****' : '*****';
+  return n
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const len = word.length;
+      if (len <= 1) return word + '*';
+      if (len === 2) return word[0] + '**';
+      if (len === 3) return word[0] + '***';
+      return word.slice(0, 2) + '*'.repeat(Math.max(3, len - 2));
+    })
+    .join(' ');
 }
 
 /** Public mask for BI: first 3 + **** + last 2 */
