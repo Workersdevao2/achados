@@ -472,8 +472,7 @@ const AdminApp = {
               ${p.application_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Nota: ${escapeHtml(p.application_note)}</div>` : ''}
               ${p.admin_note ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Admin: ${escapeHtml(p.admin_note)}</div>` : ''}
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
-                Token: <code>${escapeHtml(p.token_hint || '-')}</code>
-                · ${p.token_hashed ? 'hash' : (p.api_token_hash ? 'legado' : 'sem token')}
+                Login: <code>${escapeHtml(p.username || p.email || '—')}</code>
                 ${p.applied_at ? ' · pedido ' + escapeHtml(p.applied_at) : ''}
               </div>
             </div>
@@ -488,8 +487,8 @@ const AdminApp = {
                 Rejeitar
               </button>
             ` : `
-              <button class="btn btn-secondary" type="button" onclick="AdminApp.rotatePartnerToken('${pid}', '${safeName}')">
-                Rodar token
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.setPartnerPassword('${pid}', '${safeName}')">
+                Definir palavra-passe
               </button>
             `}
             <button class="btn btn-secondary" type="button" onclick="AdminApp.editPartner('${pid}')">Editar</button>
@@ -506,7 +505,7 @@ const AdminApp = {
   async approvePartner(partnerId, partnerName) {
     const confirmed = await this.showModal({
       title: 'Aprovar parceiro',
-      body: `Aprovar “${partnerName || partnerId}”? Será gerado um token de acesso (mostre-o uma vez).`,
+      body: `Activar “${partnerName || partnerId}”? O posto poderá entrar com o seu username e palavra-passe.`,
       confirmLabel: 'Aprovar',
       cancelLabel: 'Cancelar'
     });
@@ -518,12 +517,9 @@ const AdminApp = {
         session: this.session,
         data: { partner_id: partnerId }
       });
-      const token = data.token || '';
       await this.showModal({
-        title: 'Aprovado: copie o token agora',
-        body: token
-          ? `Envie este token ao responsável (ex.: WhatsApp). Não será mostrado outra vez:\n\n${token}`
-          : 'Parceiro aprovado, mas o token não veio na resposta.',
+        title: 'Parceiro activado',
+        body: 'O posto pode entrar com username/email e palavra-passe.',
         confirmLabel: 'OK',
         showCancel: false
       });
@@ -564,6 +560,26 @@ const AdminApp = {
         confirmLabel: 'OK',
         showCancel: false
       });
+    }
+  },
+
+  async setPartnerPassword(partnerId, partnerName) {
+    const pw = window.prompt(`Nova palavra-passe para “${partnerName || partnerId}” (mín. 6):`);
+    if (!pw) return;
+    if (pw.length < 6) {
+      await this.showModal({ title: 'Erro', body: 'Mínimo 6 caracteres.', confirmLabel: 'OK', showCancel: false });
+      return;
+    }
+    try {
+      await this.api({
+        action: 'set_partner_password',
+        session: this.session,
+        data: { partner_id: partnerId, new_password: pw }
+      });
+      await this.showModal({ title: 'OK', body: 'Palavra-passe definida. Informe o responsável de forma segura.', confirmLabel: 'OK', showCancel: false });
+      this.loadPartners();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha', confirmLabel: 'OK', showCancel: false });
     }
   },
 

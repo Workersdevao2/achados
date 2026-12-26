@@ -16,6 +16,32 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 ---
 
+## Current status (2026-12-27)
+
+| Item | State |
+|------|--------|
+| **Phase** | Auth: user accounts + partner password login (tokens removed) |
+| **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 |
+| **Live API** | `https://achados-api.dioboss15.workers.dev` |
+| **Code location** | `/home/workdir/artifacts/achados/` |
+| **Last major features** | User register/login; partner username/email+password; forgot-password requests; user panel (perfil, itens, reclamações, recompensas) |
+| **Deploy note** | **Must** run new schema SQL on remote D1, then redeploy Worker + static. |
+
+### Auth notes
+- Partner register → status `active` immediately; login with username/email + password (session in D1 `partner_sessions`).
+- Users: `users` table; session in `user_sessions`; pages `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, `js/user.js`.
+- Password: PBKDF2-SHA256 (`pbkdf2:salt:hash`). Min length 6.
+- Forgot password: manual form → `password_reset_requests` (admin can list/handle).
+- GPS / facade photo: deferred.
+
+### Deploy checklist
+1. `wrangler d1 execute … --file=./schema.sql` (ignore duplicate column/table errors).
+2. `npx wrangler deploy` (worker).
+3. Deploy static (all HTML + js/user.js + updated partner.js/public.js/admin.js).
+4. Smoke: criar conta → conta.html; registar posto → partner login; esqueci palavra-passe form.
+
+---
+
 ## Current status (2026-12-25)
 
 | Item | State |

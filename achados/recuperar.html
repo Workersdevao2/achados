@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recuperar acesso – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <meta name="theme-color" content="#C8102E" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <nav class="main-nav" style="display:flex;">
+        <a href="entrar.html">← Entrar</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Esqueci a palavra-passe</h1>
+    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+      Envie um pedido. A equipa Achados AO irá contactá-lo pelo telefone indicado.
+    </p>
+    <form class="form-card" id="forgotForm">
+      <div class="form-group">
+        <label for="role">Tipo de conta</label>
+        <select id="role" class="form-control">
+          <option value="user">Conta pessoal</option>
+          <option value="partner">Posto parceiro</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="identifier">Username ou email *</label>
+        <input type="text" id="identifier" class="form-control" required maxlength="120" />
+      </div>
+      <div class="form-group">
+        <label for="phone">Telefone / WhatsApp *</label>
+        <input type="tel" id="phone" class="form-control" required maxlength="30" placeholder="+244 ..." />
+      </div>
+      <div class="form-group">
+        <label for="message">O que aconteceu? *</label>
+        <textarea id="message" class="form-control" rows="4" required maxlength="1000" placeholder="Descreva brevemente a situação..."></textarea>
+      </div>
+      <div style="position:absolute;left:-9999px;" aria-hidden="true">
+        <input type="text" id="website" tabindex="-1" autocomplete="off" />
+      </div>
+      <div id="formMessage"></div>
+      <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Enviar pedido</button>
+    </form>
+  </main>
+  <footer class="site-footer"><p>© 2026 Achados AO</p></footer>
+  <script src="js/user.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    if (params.get('role') === 'partner') document.getElementById('role').value = 'partner';
+    document.getElementById('forgotForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      UserApp.forgotPassword();
+    });
+  </script>
+  <script src="js/pwa.js" defer></script>
+</body>
+</html>

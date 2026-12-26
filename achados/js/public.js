@@ -533,6 +533,10 @@ const AchadosPublic = {
         }
 
         payload.photo_urls = photo_urls;
+        try {
+          const us = sessionStorage.getItem('achados_user_session');
+          if (us) payload.session = us;
+        } catch (_) { /* ignore */ }
 
         const res = await fetch(`${API_BASE}/submit`, {
           method: 'POST',
@@ -805,7 +809,8 @@ const AchadosPublic = {
             full_name,
             date_of_birth,
             answers,
-            claimant_contact
+            claimant_contact,
+            session: (() => { try { return sessionStorage.getItem('achados_user_session'); } catch (_) { return null; } })()
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -938,7 +943,8 @@ const AchadosPublic = {
             public_code: it.public_code,
             claimant_contact: contact,
             answers,
-            ownership_confirmed
+            ownership_confirmed,
+            session: (() => { try { return sessionStorage.getItem('achados_user_session'); } catch (_) { return null; } })()
           })
         });
         const data = await res.json().catch(() => ({}));

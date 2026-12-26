@@ -1,22 +1,23 @@
 /**
- * Achados AO – Partner portal (Phase 1)
- * Token stays only in sessionStorage. Never in localStorage or URL.
+ * Achados AO – Partner portal
+ * Session id in sessionStorage only. Password never stored.
  */
 
 const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.workers.dev';
 
 const PartnerApp = {
-  token: null,
+  session: null,
   partner: null,
   _itemsById: {},
   _modalResolver: null,
   _modalMode: 'confirm', // 'confirm' | 'questions'
 
   init() {
-    this.token = sessionStorage.getItem('achados_partner_token');
-    if (this.token) {
+    this.session = sessionStorage.getItem('achados_partner_session');
+    if (this.session) {
       this.showDashboard();
       this.loadItems();
+      this.refreshMe();
     } else {
       this.showLogin();
     }
@@ -27,7 +28,7 @@ const PartnerApp = {
     });
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
-    document.getElementById('rotateTokenBtn')?.addEventListener('click', () => this.rotateToken());
+    document.getElementById('changePasswordBtn')?.addEventListener('click', () => this.changePassword());
 
     document.querySelectorAll('#partnerTabs .admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
@@ -99,13 +100,15 @@ const PartnerApp = {
   },
 
   async login() {
-    const tokenInput = document.getElementById('token');
+    const idInput = document.getElementById('identifier');
+    const pwInput = document.getElementById('password');
     const msg = document.getElementById('loginMessage');
     const btn = document.getElementById('loginBtn');
-    const token = tokenInput.value.trim();
+    const identifier = (idInput?.value || '').trim();
+    const password = pwInput?.value || '';
 
-    if (!token) {
-      msg.innerHTML = `<div class="alert alert-danger">Introduza o token.</div>`;
+    if (!identifier || !password) {
+      msg.innerHTML = `<div class="alert alert-danger">Introduza username/email e palavra-passe.</div>`;
       return;
     }
 
@@ -117,16 +120,16 @@ const PartnerApp = {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, action: 'auth' })
+        body: JSON.stringify({ action: 'login', identifier, password })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Token inválido');
+        throw new Error(data.error || 'Credenciais inválidas');
       }
 
-      this.token = token;
+      this.session = data.session;
       this.partner = data.partner;
-      sessionStorage.setItem('achados_partner_token', token);
+      sessionStorage.setItem('achados_partner_session', data.session);
       if (data.partner) {
         sessionStorage.setItem('achados_partner_name', data.partner.name || '');
       }
@@ -135,60 +138,78 @@ const PartnerApp = {
       this._setPartnerLabels(data.partner);
       this.loadItems();
     } catch (err) {
-      msg.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+      msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    } finally {
       btn.disabled = false;
       btn.textContent = 'Entrar';
     }
   },
 
-  logout() {
-    sessionStorage.removeItem('achados_partner_token');
-    sessionStorage.removeItem('achados_partner_name');
-    this.token = null;
-    this.partner = null;
-    this.showLogin();
-    document.getElementById('token').value = '';
-  },
-
-  async rotateToken() {
-    const confirmed = await this.showModal({
-      title: 'Rodar o meu token',
-      body: 'Será gerado um novo token. O actual deixa de funcionar. Guarde o novo token de imediato.',
-      confirmLabel: 'Gerar novo token',
-      cancelLabel: 'Cancelar'
-    });
-    if (!confirmed) return;
-
+  async refreshMe() {
+    if (!this.session) return;
     try {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: this.token, action: 'rotate_token' })
+        body: JSON.stringify({ session: this.session, action: 'me' })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Não foi possível rodar o token.');
+        this.logout();
+        return;
       }
-      const plain = data.token || '';
-      if (plain) {
-        this.token = plain;
-        sessionStorage.setItem('achados_partner_token', plain);
+      this.partner = data.partner;
+      this._setPartnerLabels(data.partner);
+    } catch (_) {
+      /* keep cached labels */
+    }
+  },
+
+  async logout() {
+    try {
+      if (this.session) {
+        await fetch(`${API_BASE}/partner/data`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session: this.session, action: 'logout' })
+        });
       }
-      await this.showModal({
-        title: 'Novo token (copie agora)',
-        body: plain
-          ? `Guarde este token. Não será mostrado outra vez:\n\n${plain}`
-          : 'Token gerado, mas a resposta veio vazia.',
-        confirmLabel: 'OK',
-        showCancel: false
+    } catch (_) { /* ignore */ }
+    sessionStorage.removeItem('achados_partner_session');
+    sessionStorage.removeItem('achados_partner_name');
+    this.session = null;
+    this.partner = null;
+    this.showLogin();
+    const id = document.getElementById('identifier');
+    const pw = document.getElementById('password');
+    if (id) id.value = '';
+    if (pw) pw.value = '';
+  },
+
+  async changePassword() {
+    const current = window.prompt('Palavra-passe actual:');
+    if (current == null) return;
+    const next = window.prompt('Nova palavra-passe (mín. 6 caracteres):');
+    if (next == null) return;
+    if (next.length < 6) {
+      await this.showModal({ title: 'Erro', body: 'A nova palavra-passe deve ter pelo menos 6 caracteres.', confirmLabel: 'OK', showCancel: false });
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/partner/data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session: this.session,
+          action: 'change_password',
+          data: { current_password: current, new_password: next }
+        })
       });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível alterar.');
+      await this.showModal({ title: 'Sucesso', body: 'Palavra-passe actualizada.', confirmLabel: 'OK', showCancel: false });
     } catch (err) {
-      await this.showModal({
-        title: 'Erro',
-        body: err.message || 'Não foi possível rodar o token.',
-        confirmLabel: 'OK',
-        showCancel: false
-      });
+      await this.showModal({ title: 'Erro', body: err.message || 'Erro', confirmLabel: 'OK', showCancel: false });
     }
   },
 
@@ -200,7 +221,7 @@ const PartnerApp = {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: this.token, action: 'list_items' })
+        body: JSON.stringify({ session: this.session, action: 'list_items' })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Erro ao carregar');
@@ -296,7 +317,7 @@ const PartnerApp = {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: this.token, action: 'list_claims' })
+        body: JSON.stringify({ session: this.session, action: 'list_claims' })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Erro ao carregar');
@@ -359,7 +380,7 @@ const PartnerApp = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token: this.token,
+          session: this.session,
           action: 'respond_claim',
           data: { claim_id: claimId, status }
         })
@@ -399,7 +420,7 @@ const PartnerApp = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            token: this.token,
+            session: this.session,
             action: 'set_questions',
             data: { item_id: itemId, validation_questions: questions }
           })
@@ -480,7 +501,7 @@ const PartnerApp = {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: this.token, action: 'release_hold', data: { item_id: itemId } })
+        body: JSON.stringify({ session: this.session, action: 'release_hold', data: { item_id: itemId } })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'Falha');
@@ -501,7 +522,7 @@ const PartnerApp = {
       const res = await fetch(`${API_BASE}/partner/data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: this.token, action: 'confirm_return', data: { item_id: itemId } })
+        body: JSON.stringify({ session: this.session, action: 'confirm_return', data: { item_id: itemId } })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'Falha');
@@ -607,7 +628,7 @@ const PartnerApp = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token: this.token,
+          session: this.session,
           action: 'confirm_receipt',
           data: { item_id: itemId }
         })

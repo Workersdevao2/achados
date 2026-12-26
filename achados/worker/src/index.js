@@ -1,9 +1,10 @@
 /**
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
  * Routes: /catalog, /submit, /items/public, /items/challenge, /claim, /partner/data,
- *         /partner/register, /admin/data, /cloudinary/sign, /donation-intent, /points/lookup
+ *         /partner/register, /admin/data, /cloudinary/sign, /donation-intent, /points/lookup,
+ *         /auth/register, /auth/login, /auth/logout, /auth/me, /auth/forgot-password, /auth/change-password
  * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
- * Partner self-registration: public apply → pending → admin approve/reject + token once
+ * Auth: users + partners login with username|email + password (sessions in D1). Tokens removed.
  * BI ownership challenge: masked public preview + POST /items/challenge (finder contact never public)
  *
  * Secrets (set via wrangler secret put):
@@ -59,6 +60,15 @@ const POINTS_LOOKUP_WINDOW_HOURS = 1;
 /** Max BI ownership challenges per IP per hour */
 const CHALLENGE_MAX = 20;
 const CHALLENGE_WINDOW_HOURS = 1;
+/** Auth rate limits */
+const AUTH_REG_MAX = 5;
+const AUTH_REG_WINDOW_HOURS = 24;
+const AUTH_LOGIN_MAX = 20;
+const AUTH_LOGIN_WINDOW_HOURS = 1;
+const AUTH_FORGOT_MAX = 5;
+const AUTH_FORGOT_WINDOW_HOURS = 24;
+const USERNAME_RE = /^[a-zA-Z0-9._]{3,20}$/;
+const MIN_PASSWORD_LEN = 6;
 /** Categories that use masked public preview + ownership challenge */
 const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
 /** Photo-ID categories: public photos are face-crop only */
@@ -138,6 +148,113 @@ async function verifyPartnerToken(presented, stored) {
   return { ok: false };
 }
 
+const PW_HASH_PREFIX = 'pbkdf2:';
+const PW_ITERATIONS = 100000;
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+async function hashPassword(plain) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(plain || '')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PW_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return PW_HASH_PREFIX + bytesToHex(salt) + ':' + bytesToHex(bits);
+}
+
+async function verifyPassword(plain, stored) {
+  if (!plain || !stored || typeof stored !== 'string' || !stored.startsWith(PW_HASH_PREFIX)) return false;
+  const parts = stored.split(':');
+  if (parts.length !== 3) return false;
+  const salt = hexToBytes(parts[1]);
+  const expected = parts[2];
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(plain)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PW_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return timingSafeEqual(bytesToHex(bits), expected);
+}
+
+function validateUsername(u) {
+  return USERNAME_RE.test(String(u || '').trim());
+}
+
+function normalizeEmail(e) {
+  return String(e || '').trim().toLowerCase();
+}
+
+function isValidEmail(e) {
+  const s = normalizeEmail(e);
+  return s.length >= 5 && s.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+function publicUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    username: row.username,
+    email: row.email,
+    phone: row.phone,
+    address: row.address || '',
+    social: row.social || '',
+    created_at: row.created_at
+  };
+}
+
+async function getUserBySession(env, sessionId) {
+  if (!sessionId) return null;
+  const row = await env.DB.prepare(`
+    SELECT u.id, u.full_name, u.username, u.email, u.phone, u.address, u.social, u.created_at
+    FROM user_sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.session_id = ?
+  `).bind(sessionId).first();
+  return row || null;
+}
+
+async function getPartnerBySession(env, sessionId) {
+  if (!sessionId) return null;
+  const row = await env.DB.prepare(`
+    SELECT p.id, p.name, p.type, p.municipio, p.address, p.status, p.username, p.email, p.contact_phone, p.contact_name
+    FROM partner_sessions s JOIN partners p ON p.id = s.partner_id
+    WHERE s.session_id = ?
+  `).bind(sessionId).first();
+  return row || null;
+}
+
+async function rateLimitCheck(env, key, max, windowHours) {
+  const row = await env.DB.prepare(
+    `SELECT count, window_start FROM rate_limits WHERE key = ?`
+  ).bind(key).first();
+  const now = new Date();
+  let count = 0;
+  let windowStart = now.toISOString();
+  if (row) {
+    const start = new Date(row.window_start);
+    const hours = (now - start) / (1000 * 60 * 60);
+    if (hours < windowHours) {
+      count = row.count || 0;
+      windowStart = row.window_start;
+      if (count >= max) return { limited: true };
+    }
+  }
+  await env.DB.prepare(
+    `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET count = ?, window_start = ?`
+  ).bind(key, count + 1, windowStart, count + 1, windowStart).run();
+  return { limited: false };
+}
+
 function normalizeQuestions(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -215,11 +332,18 @@ async function handleSubmit(request, env) {
     holder_contact = '',
     photo_urls = [],
     validation_questions = [],
-    private_data = null
+    private_data = null,
+    session = null
   } = body;
 
   if (!category || !description_public || !zone || !finder_contact) {
     return error('Campos obrigatórios em falta');
+  }
+
+  let linkedUserId = null;
+  if (session) {
+    const u = await getUserBySession(env, session);
+    if (u) linkedUserId = u.id;
   }
 
   const finderWhatsapp = String(finder_whatsapp || '').trim() || null;
@@ -308,15 +432,15 @@ async function handleSubmit(request, env) {
     INSERT INTO items (
       id, public_code, category, description_public, zone, municipio, modelo, deixei, provincia,
       found_date_approx, photo_urls_json, status, partner_id, finder_contact,
-      validation_questions_json, private_data_json, finder_whatsapp, holder_contact
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      validation_questions_json, private_data_json, finder_whatsapp, holder_contact, user_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     id, public_code, category, description_public.trim(), zone.trim(),
     (municipio || '').trim() || null,
     (modelo || '').trim() || null, deixeiValue || null,
     provincia.trim(), found_date_approx || null, JSON.stringify(photo_urls),
     itemStatus, partnerIdValue, finder_contact.trim(), JSON.stringify(questions),
-    JSON.stringify(privatePayload), finderWhatsapp, holderContact
+    JSON.stringify(privatePayload), finderWhatsapp, holderContact, linkedUserId
   ).run();
 
   const messages = {
@@ -623,11 +747,17 @@ async function handleChallenge(request, env) {
     return typeof a === 'string' ? a.trim().slice(0, 200) : '';
   });
 
+  let challengeUserId = null;
+  if (body.session) {
+    const u = await getUserBySession(env, body.session);
+    if (u) challengeUserId = u.id;
+  }
+
   const claimId = generateId();
   await env.DB.prepare(`
-    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status)
-    VALUES (?, ?, ?, ?, ?, 'pendente')
-  `).bind(claimId, row.id, row.public_code, claimant_contact, JSON.stringify(answers)).run();
+    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status, user_id)
+    VALUES (?, ?, ?, ?, ?, 'pendente', ?)
+  `).bind(claimId, row.id, row.public_code, claimant_contact, JSON.stringify(answers), challengeUserId).run();
 
   let partner_name = null;
   if (row.partner_id) {
@@ -708,11 +838,17 @@ async function handleClaim(request, env) {
     return error('Este item já tem o máximo de reclamações em aberto. Contacte o posto.', 409);
   }
 
+  let claimUserId = null;
+  if (body.session) {
+    const u = await getUserBySession(env, body.session);
+    if (u) claimUserId = u.id;
+  }
+
   const id = generateId();
   await env.DB.prepare(`
-    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status)
-    VALUES (?, ?, ?, ?, ?, 'pendente')
-  `).bind(id, item.id, item.public_code, claimant_contact, JSON.stringify(answers)).run();
+    INSERT INTO claims (id, item_id, public_code, claimant_contact, answers_json, status, user_id)
+    VALUES (?, ?, ?, ?, ?, 'pendente', ?)
+  `).bind(id, item.id, item.public_code, claimant_contact, JSON.stringify(answers), claimUserId).run();
 
   return json({
     ok: true,
@@ -896,74 +1032,89 @@ async function handlePartnerRegister(request, env) {
   const address = clip(body.address, 200);
   const municipio = clip(body.municipio, 80);
   const provincia = clip(body.provincia, 80) || 'Luanda';
-  const contact_name = clip(body.contact_name, 120);
+  const contact_name = clip(body.contact_name || body.full_name, 120);
   const contact_phone = clip(body.contact_phone, 30);
-  const application_note = clip(body.application_note, 500);
+  const username = clip(body.username, 20).toLowerCase();
+  const email = normalizeEmail(body.email);
+  const password = String(body.password || '');
 
-  if (!name || !type || !address || !municipio || !contact_name || !contact_phone) {
+  if (!name || !address || !municipio || !contact_name || !contact_phone || !username || !email || !password) {
     return error('Preencha todos os campos obrigatórios.');
   }
-  if (!PARTNER_TYPES.includes(type)) {
+  if (type && !PARTNER_TYPES.includes(type)) {
     return error('Tipo de posto inválido.');
   }
+  if (!validateUsername(username)) {
+    return error('Username inválido (3–20 caracteres: letras, números, . ou _).');
+  }
+  if (!isValidEmail(email)) {
+    return error('Email inválido.');
+  }
+  if (password.length < MIN_PASSWORD_LEN) {
+    return error(`A palavra-passe deve ter pelo menos ${MIN_PASSWORD_LEN} caracteres.`);
+  }
 
-  // Rate limit by IP via D1 (24h window)
   const ip = clientIp(request);
   if (ip !== 'unknown') {
-    const key = `partner_reg:${ip}`;
     try {
-      const row = await env.DB.prepare(
-        `SELECT count, window_start FROM rate_limits WHERE key = ?`
-      ).bind(key).first();
-
-      const now = new Date();
-      let count = 0;
-      let windowStart = now.toISOString();
-
-      if (row) {
-        const start = new Date(row.window_start);
-        const hours = (now - start) / (1000 * 60 * 60);
-        if (hours < PARTNER_REG_WINDOW_HOURS) {
-          count = row.count || 0;
-          windowStart = row.window_start;
-          if (count >= PARTNER_REG_MAX_PER_DAY) {
-            return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
-          }
-        }
-        // else: window expired → reset
-      }
-
-      await env.DB.prepare(
-        `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET count = ?, window_start = ?`
-      ).bind(key, count + 1, windowStart, count + 1, windowStart).run();
+      const rl = await rateLimitCheck(env, `partner_reg:${ip}`, PARTNER_REG_MAX_PER_DAY, PARTNER_REG_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiados pedidos deste endereço. Tente amanhã.', 429);
     } catch (e) {
       console.error('partner reg rate limit failed', e);
     }
   }
 
+  // Username/email unique across partners and users
+  const takenPartner = await env.DB.prepare(
+    `SELECT id FROM partners WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenPartner) return error('Username ou email já em uso.');
+  const takenUser = await env.DB.prepare(
+    `SELECT id FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenUser) return error('Username ou email já em uso.');
+
   const id = generateId();
+  const password_hash = await hashPassword(password);
   try {
     await env.DB.prepare(`
       INSERT INTO partners (
         id, name, type, address, municipio, provincia,
-        contact_phone, contact_name, application_note,
+        contact_phone, contact_name, username, email, password_hash,
         status, api_token_hash, applied_at, created_at, updated_at
       ) VALUES (
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?,
-        'pending', NULL, datetime('now'), datetime('now'), datetime('now')
+        ?, ?, ?, ?, ?,
+        'active', NULL, datetime('now'), datetime('now'), datetime('now')
       )
     `).bind(
-      id, name, type, address, municipio, provincia,
-      contact_phone, contact_name, application_note || null
+      id, name, type || null, address, municipio, provincia,
+      contact_phone, contact_name, username, email, password_hash
     ).run();
   } catch (e) {
     console.error('partner register insert failed', e);
+    if (String(e.message || '').includes('UNIQUE')) {
+      return error('Username ou email já em uso.');
+    }
     return error('Não foi possível registar. Tente novamente.', 500);
   }
 
-  return json({ ok: true, message: 'Pedido recebido. A equipa Achados AO irá analisar e contactá-lo.' });
+  // Auto session so they can enter immediately
+  const sessionId = crypto.randomUUID();
+  try {
+    await env.DB.prepare(
+      `INSERT INTO partner_sessions (session_id, partner_id) VALUES (?, ?)`
+    ).bind(sessionId, id).run();
+  } catch (e) {
+    console.error('partner session create failed', e);
+  }
+
+  return json({
+    ok: true,
+    message: 'Posto registado. Já pode entrar na área de parceiro.',
+    session: sessionId,
+    partner: { id, name, type: type || null, municipio, address, status: 'active', username, email }
+  });
 }
 
 // ---------- Partner endpoints ----------
@@ -975,49 +1126,98 @@ async function handlePartner(request, env) {
     return error('JSON inválido');
   }
 
-  const { token, action, data } = body;
-  if (!token) return error('Token em falta', 401);
+  const { action, data, session, identifier, password } = body;
 
-  const { results: activePartners } = await env.DB.prepare(
-    `SELECT id, name, type, municipio, address, status, api_token_hash
-     FROM partners WHERE status = 'active'`
-  ).all();
+  if (action === 'auth' || action === 'login') {
+    const idRaw = clip(identifier || body.username || body.email, 120);
+    const pw = String(password || '');
+    if (!idRaw || !pw) return error('Introduza username/email e palavra-passe.', 401);
 
-  let partner = null;
-  let matchedStored = null;
-  let needsUpgrade = false;
-  for (const row of activePartners || []) {
-    const v = await verifyPartnerToken(token, row.api_token_hash);
-    if (v.ok) {
-      partner = {
+    const ip = clientIp(request);
+    if (ip !== 'unknown') {
+      try {
+        const rl = await rateLimitCheck(env, `partner_login:${ip}`, AUTH_LOGIN_MAX, AUTH_LOGIN_WINDOW_HOURS);
+        if (rl.limited) return error('Demasiadas tentativas. Aguarde e tente de novo.', 429);
+      } catch (_) { /* ignore */ }
+    }
+
+    const idLower = idRaw.toLowerCase();
+    const row = await env.DB.prepare(`
+      SELECT id, name, type, municipio, address, status, username, email, password_hash
+      FROM partners
+      WHERE lower(username) = ? OR lower(email) = ?
+      LIMIT 1
+    `).bind(idLower, idLower).first();
+
+    if (!row || !row.password_hash) return error('Credenciais inválidas.', 401);
+    if (row.status === 'suspended') return error('Posto suspenso. Contacte a Achados AO.', 403);
+    const okPw = await verifyPassword(pw, row.password_hash);
+    if (!okPw) return error('Credenciais inválidas.', 401);
+
+    const sessionId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO partner_sessions (session_id, partner_id) VALUES (?, ?)`
+    ).bind(sessionId, row.id).run();
+
+    return json({
+      ok: true,
+      session: sessionId,
+      partner: {
         id: row.id,
         name: row.name,
         type: row.type,
         municipio: row.municipio,
         address: row.address,
-        status: row.status
-      };
-      matchedStored = row.api_token_hash;
-      needsUpgrade = !!v.upgrade;
-      break;
-    }
+        status: row.status,
+        username: row.username,
+        email: row.email
+      }
+    });
   }
 
-  if (!partner) return error('Token inválido ou posto inactivo', 401);
+  if (!session) return error('Sessão em falta', 401);
+  const partnerRow = await getPartnerBySession(env, session);
+  if (!partnerRow) return error('Sessão inválida ou expirada', 401);
+  if (partnerRow.status === 'suspended') return error('Posto suspenso.', 403);
 
-  if (needsUpgrade && matchedStored) {
-    try {
-      const hashed = await hashToken(token);
-      await env.DB.prepare(
-        `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
-      ).bind(hashed, partner.id).run();
-    } catch (e) {
-      console.error('partner token upgrade failed', e);
-    }
-  }
+  const partner = {
+    id: partnerRow.id,
+    name: partnerRow.name,
+    type: partnerRow.type,
+    municipio: partnerRow.municipio,
+    address: partnerRow.address,
+    status: partnerRow.status,
+    username: partnerRow.username,
+    email: partnerRow.email
+  };
 
-  if (action === 'auth') {
+  if (action === 'me') {
     return json({ ok: true, partner });
+  }
+
+  if (action === 'logout') {
+    await env.DB.prepare(`DELETE FROM partner_sessions WHERE session_id = ?`).bind(session).run();
+    return json({ ok: true });
+  }
+
+  if (action === 'change_password') {
+    const current = String(data?.current_password || '');
+    const next = String(data?.new_password || '');
+    if (!current || !next) return error('Indique a palavra-passe actual e a nova.');
+    if (next.length < MIN_PASSWORD_LEN) {
+      return error(`A nova palavra-passe deve ter pelo menos ${MIN_PASSWORD_LEN} caracteres.`);
+    }
+    const full = await env.DB.prepare(
+      `SELECT password_hash FROM partners WHERE id = ?`
+    ).bind(partner.id).first();
+    if (!full || !(await verifyPassword(current, full.password_hash))) {
+      return error('Palavra-passe actual incorrecta.', 401);
+    }
+    const password_hash = await hashPassword(next);
+    await env.DB.prepare(
+      `UPDATE partners SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(password_hash, partner.id).run();
+    return json({ ok: true, message: 'Palavra-passe actualizada.' });
   }
 
   if (action === 'list_items') {
@@ -1250,16 +1450,6 @@ async function handlePartner(request, env) {
     return json({ ok: true, status: 'Devolvido', show_donation_cta: true });
   }
 
-  // Partner self-service: rotate own token (active only; already enforced by login)
-  if (action === 'rotate_token') {
-    const plain = await generatePartnerToken();
-    const hashed = await hashToken(plain);
-    await env.DB.prepare(
-      `UPDATE partners SET api_token_hash = ?, updated_at = datetime('now') WHERE id = ?`
-    ).bind(hashed, partner.id).run();
-    return json({ ok: true, token: plain, partner_id: partner.id });
-  }
-
   return error('Acção desconhecida');
 }
 
@@ -1322,7 +1512,7 @@ async function handleAdmin(request, env) {
     const { results } = await env.DB.prepare(`
       SELECT id, name, type, address, municipio, provincia, status,
              contact_phone, contact_name, application_note, admin_note,
-             applied_at, api_token_hash, created_at
+             applied_at, username, email, created_at
       FROM partners
       ORDER BY
         CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
@@ -1343,10 +1533,8 @@ async function handleAdmin(request, env) {
       admin_note: p.admin_note || null,
       applied_at: p.applied_at || null,
       created_at: p.created_at,
-      token_hashed: isHashedToken(p.api_token_hash),
-      token_hint: p.api_token_hash
-        ? String(p.api_token_hash).slice(0, 12) + '…'
-        : '-'
+      username: p.username || null,
+      email: p.email || null
     }));
     return json({ ok: true, partners });
   }
@@ -1377,19 +1565,51 @@ async function handleAdmin(request, env) {
       `SELECT id, status FROM partners WHERE id = ?`
     ).bind(partnerId).first();
     if (!row) return error('Parceiro não encontrado', 404);
-    if (row.status !== 'pending') {
-      return error('Só é possível aprovar pedidos em estado pending.', 409);
+    if (row.status !== 'pending' && row.status !== 'suspended') {
+      return error('Só é possível activar pedidos pending ou suspended.', 409);
     }
 
-    const plain = await generatePartnerToken();
-    const hashed = await hashToken(plain);
     await env.DB.prepare(`
       UPDATE partners
-      SET status = 'active', api_token_hash = ?, updated_at = datetime('now')
+      SET status = 'active', updated_at = datetime('now')
       WHERE id = ?
-    `).bind(hashed, partnerId).run();
+    `).bind(partnerId).run();
 
-    return json({ ok: true, token: plain, partner_id: partnerId, status: 'active' });
+    return json({ ok: true, partner_id: partnerId, status: 'active' });
+  }
+
+  if (action === 'list_password_resets') {
+    const { results } = await env.DB.prepare(`
+      SELECT id, role, identifier, phone, message, status, created_at, handled_at
+      FROM password_reset_requests
+      ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC
+      LIMIT 100
+    `).all();
+    return json({ ok: true, requests: results || [] });
+  }
+
+  if (action === 'handle_password_reset') {
+    const reqId = data?.id;
+    if (!reqId) return error('id obrigatório');
+    await env.DB.prepare(`
+      UPDATE password_reset_requests
+      SET status = 'handled', handled_at = datetime('now')
+      WHERE id = ?
+    `).bind(reqId).run();
+    return json({ ok: true });
+  }
+
+  if (action === 'set_partner_password') {
+    const partnerId = data?.partner_id;
+    const newPw = String(data?.new_password || '');
+    if (!partnerId || newPw.length < MIN_PASSWORD_LEN) {
+      return error('partner_id e nova palavra-passe (mín. 6) obrigatórios.');
+    }
+    const password_hash = await hashPassword(newPw);
+    await env.DB.prepare(
+      `UPDATE partners SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(password_hash, partnerId).run();
+    return json({ ok: true });
   }
 
   if (action === 'reject_partner') {
@@ -1998,6 +2218,264 @@ async function purgeDeletedItems(env) {
   return { purged_items: ids.length, purged_claims: purgedClaims };
 }
 
+// ---------- User auth ----------
+async function handleUserRegister(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  if (body.website || body.company_url) return json({ ok: true });
+
+  const full_name = clip(body.full_name, 120);
+  const username = clip(body.username, 20).toLowerCase();
+  const email = normalizeEmail(body.email);
+  const phone = clip(body.phone, 30);
+  const address = clip(body.address, 200);
+  const social = clip(body.social, 200);
+  const password = String(body.password || '');
+
+  if (!full_name || !username || !email || !phone || !password) {
+    return error('Preencha nome, username, email, telefone e palavra-passe.');
+  }
+  if (!validateUsername(username)) {
+    return error('Username inválido (3–20 caracteres: letras, números, . ou _).');
+  }
+  if (!isValidEmail(email)) return error('Email inválido.');
+  if (password.length < MIN_PASSWORD_LEN) {
+    return error(`A palavra-passe deve ter pelo menos ${MIN_PASSWORD_LEN} caracteres.`);
+  }
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    try {
+      const rl = await rateLimitCheck(env, `user_reg:${ip}`, AUTH_REG_MAX, AUTH_REG_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiados registos deste endereço. Tente amanhã.', 429);
+    } catch (_) { /* ignore */ }
+  }
+
+  const takenU = await env.DB.prepare(
+    `SELECT id FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenU) return error('Username ou email já em uso.');
+  const takenP = await env.DB.prepare(
+    `SELECT id FROM partners WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenP) return error('Username ou email já em uso.');
+
+  const id = generateId();
+  const password_hash = await hashPassword(password);
+  try {
+    await env.DB.prepare(`
+      INSERT INTO users (id, full_name, username, email, phone, address, social, password_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(id, full_name, username, email, phone, address || null, social || null, password_hash).run();
+  } catch (e) {
+    console.error('user register failed', e);
+    if (String(e.message || '').includes('UNIQUE')) return error('Username ou email já em uso.');
+    return error('Não foi possível criar a conta.', 500);
+  }
+
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO user_sessions (session_id, user_id) VALUES (?, ?)`
+  ).bind(sessionId, id).run();
+
+  const user = publicUser({
+    id, full_name, username, email, phone, address, social, created_at: new Date().toISOString()
+  });
+  return json({ ok: true, session: sessionId, user });
+}
+
+async function handleUserLogin(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+
+  const idRaw = clip(body.identifier || body.username || body.email, 120);
+  const password = String(body.password || '');
+  if (!idRaw || !password) return error('Introduza username/email e palavra-passe.');
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    try {
+      const rl = await rateLimitCheck(env, `user_login:${ip}`, AUTH_LOGIN_MAX, AUTH_LOGIN_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiadas tentativas. Aguarde e tente de novo.', 429);
+    } catch (_) { /* ignore */ }
+  }
+
+  const idLower = idRaw.toLowerCase();
+  const row = await env.DB.prepare(`
+    SELECT id, full_name, username, email, phone, address, social, password_hash, created_at
+    FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1
+  `).bind(idLower, idLower).first();
+
+  if (!row || !(await verifyPassword(password, row.password_hash))) {
+    return error('Credenciais inválidas.', 401);
+  }
+
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO user_sessions (session_id, user_id) VALUES (?, ?)`
+  ).bind(sessionId, row.id).run();
+
+  return json({ ok: true, session: sessionId, user: publicUser(row) });
+}
+
+async function handleUserLogout(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const session = body.session;
+  if (session) {
+    await env.DB.prepare(`DELETE FROM user_sessions WHERE session_id = ?`).bind(session).run();
+  }
+  return json({ ok: true });
+}
+
+async function handleUserMe(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+  return json({ ok: true, user: publicUser(user) });
+}
+
+async function handleUserUpdateProfile(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+
+  const full_name = clip(body.full_name, 120) || user.full_name;
+  const phone = clip(body.phone, 30) || user.phone;
+  const address = clip(body.address, 200);
+  const social = clip(body.social, 200);
+
+  await env.DB.prepare(`
+    UPDATE users SET full_name = ?, phone = ?, address = ?, social = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(full_name, phone, address || null, social || null, user.id).run();
+
+  const updated = await env.DB.prepare(
+    `SELECT id, full_name, username, email, phone, address, social, created_at FROM users WHERE id = ?`
+  ).bind(user.id).first();
+  return json({ ok: true, user: publicUser(updated) });
+}
+
+async function handleUserChangePassword(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+
+  const current = String(body.current_password || '');
+  const next = String(body.new_password || '');
+  if (!current || !next) return error('Indique a palavra-passe actual e a nova.');
+  if (next.length < MIN_PASSWORD_LEN) {
+    return error(`A nova palavra-passe deve ter pelo menos ${MIN_PASSWORD_LEN} caracteres.`);
+  }
+
+  const full = await env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(user.id).first();
+  if (!full || !(await verifyPassword(current, full.password_hash))) {
+    return error('Palavra-passe actual incorrecta.', 401);
+  }
+  const password_hash = await hashPassword(next);
+  await env.DB.prepare(
+    `UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
+  ).bind(password_hash, user.id).run();
+  return json({ ok: true, message: 'Palavra-passe actualizada.' });
+}
+
+async function handleForgotPassword(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  if (body.website) return json({ ok: true });
+
+  const role = body.role === 'partner' ? 'partner' : 'user';
+  const identifier = clip(body.identifier, 120);
+  const phone = clip(body.phone, 30);
+  const message = clip(body.message, 1000);
+
+  if (!identifier || !phone || !message) {
+    return error('Indique username/email, telefone e uma mensagem.');
+  }
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    try {
+      const rl = await rateLimitCheck(env, `forgot:${ip}`, AUTH_FORGOT_MAX, AUTH_FORGOT_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiados pedidos. Tente amanhã.', 429);
+    } catch (_) { /* ignore */ }
+  }
+
+  const id = generateId();
+  await env.DB.prepare(`
+    INSERT INTO password_reset_requests (id, role, identifier, phone, message, status)
+    VALUES (?, ?, ?, ?, ?, 'open')
+  `).bind(id, role, identifier, phone, message).run();
+
+  return json({
+    ok: true,
+    message: 'Pedido enviado. A equipa Achados AO irá contactá-lo pelo telefone indicado.'
+  });
+}
+
+async function handleUserMyItems(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+
+  const phoneDigits = String(user.phone || '').replace(/\D/g, '');
+  const { results } = await env.DB.prepare(`
+    SELECT id, public_code, category, description_public, zone, municipio, status,
+           created_at, received_at, photo_urls_json, finder_contact
+    FROM items
+    WHERE deleted_at IS NULL
+      AND (user_id = ? OR replace(replace(replace(finder_contact, ' ', ''), '+', ''), '-', '') LIKE ?)
+    ORDER BY created_at DESC
+    LIMIT 50
+  `).bind(user.id, '%' + phoneDigits.slice(-9) + '%').all();
+
+  return json({ ok: true, items: results || [] });
+}
+
+async function handleUserMyClaims(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+
+  const phoneDigits = String(user.phone || '').replace(/\D/g, '');
+  const { results } = await env.DB.prepare(`
+    SELECT c.id, c.public_code, c.status, c.created_at, c.claimant_contact,
+           i.category, i.description_public, i.status AS item_status
+    FROM claims c
+    LEFT JOIN items i ON i.id = c.item_id
+    WHERE c.user_id = ?
+       OR replace(replace(replace(c.claimant_contact, ' ', ''), '+', ''), '-', '') LIKE ?
+    ORDER BY c.created_at DESC
+    LIMIT 50
+  `).bind(user.id, '%' + phoneDigits.slice(-9) + '%').all();
+
+  return json({ ok: true, claims: results || [] });
+}
+
+async function handleUserMyPoints(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const user = await getUserBySession(env, body.session);
+  if (!user) return error('Sessão inválida', 401);
+
+  const phoneDigits = String(user.phone || '').replace(/\D/g, '');
+  const { results } = await env.DB.prepare(`
+    SELECT id, public_code, points, reason, created_at
+    FROM points_ledger
+    WHERE replace(replace(replace(finder_contact, ' ', ''), '+', ''), '-', '') LIKE ?
+    ORDER BY created_at DESC
+    LIMIT 50
+  `).bind('%' + phoneDigits.slice(-9) + '%').all();
+
+  const total = (results || []).reduce((s, r) => s + (r.points || 0), 0);
+  return json({ ok: true, total, entries: results || [] });
+}
+
 // ---------- Main ----------
 export default {
   async fetch(request, env, ctx) {
@@ -2052,6 +2530,37 @@ export default {
 
       if (path === '/points/lookup' && request.method === 'POST') {
         return await handlePointsLookup(request, env);
+      }
+
+      if (path === '/auth/register' && request.method === 'POST') {
+        return await handleUserRegister(request, env);
+      }
+      if (path === '/auth/login' && request.method === 'POST') {
+        return await handleUserLogin(request, env);
+      }
+      if (path === '/auth/logout' && request.method === 'POST') {
+        return await handleUserLogout(request, env);
+      }
+      if (path === '/auth/me' && request.method === 'POST') {
+        return await handleUserMe(request, env);
+      }
+      if (path === '/auth/forgot-password' && request.method === 'POST') {
+        return await handleForgotPassword(request, env);
+      }
+      if (path === '/auth/change-password' && request.method === 'POST') {
+        return await handleUserChangePassword(request, env);
+      }
+      if (path === '/auth/update-profile' && request.method === 'POST') {
+        return await handleUserUpdateProfile(request, env);
+      }
+      if (path === '/auth/my-items' && request.method === 'POST') {
+        return await handleUserMyItems(request, env);
+      }
+      if (path === '/auth/my-claims' && request.method === 'POST') {
+        return await handleUserMyClaims(request, env);
+      }
+      if (path === '/auth/my-points' && request.method === 'POST') {
+        return await handleUserMyPoints(request, env);
       }
 
       return error('Not found', 404);

@@ -175,3 +175,67 @@ ALTER TABLE items ADD COLUMN holder_contact TEXT;
 CREATE INDEX IF NOT EXISTS idx_items_deleted_status ON items(deleted_at, status);
 CREATE INDEX IF NOT EXISTS idx_items_category_status ON items(category, status);
 CREATE INDEX IF NOT EXISTS idx_items_municipio ON items(municipio);
+
+-- ============================================================
+-- Auth: users, partner credentials, sessions, password resets
+-- Run once on remote D1. Ignore duplicate column / table errors.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  address TEXT,
+  social TEXT,
+  password_hash TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
+
+ALTER TABLE partners ADD COLUMN username TEXT;
+ALTER TABLE partners ADD COLUMN email TEXT;
+ALTER TABLE partners ADD COLUMN password_hash TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_partners_username ON partners(username);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_partners_email ON partners(email);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  session_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS partner_sessions (
+  session_id TEXT PRIMARY KEY,
+  partner_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (partner_id) REFERENCES partners(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_partner_sessions_partner ON partner_sessions(partner_id);
+
+CREATE TABLE IF NOT EXISTS password_reset_requests (
+  id TEXT PRIMARY KEY,
+  role TEXT NOT NULL,              -- user | partner
+  identifier TEXT NOT NULL,       -- username or email as typed
+  phone TEXT,
+  message TEXT,
+  status TEXT DEFAULT 'open',     -- open | handled
+  created_at TEXT DEFAULT (datetime('now')),
+  handled_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_pwreset_status ON password_reset_requests(status);
+
+ALTER TABLE items ADD COLUMN user_id TEXT;
+ALTER TABLE claims ADD COLUMN user_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id);
+CREATE INDEX IF NOT EXISTS idx_claims_user ON claims(user_id);

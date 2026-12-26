@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A minha conta – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#C8102E" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+</head>
+<body>
+  <div id="accountShell" class="admin-shell" style="display:none;">
+    <aside class="admin-sidebar">
+      <div class="admin-sidebar-head">
+        <strong class="admin-sidebar-title" id="sideName">Conta</strong>
+        <span class="admin-sidebar-sub" id="sideMeta"></span>
+        <a href="index.html" class="admin-sidebar-public" title="Voltar ao site">←</a>
+      </div>
+      <nav class="admin-nav" id="accountTabs">
+        <button type="button" class="admin-nav-item active" data-tab="profile">
+          <span class="admin-nav-label">Perfil</span>
+        </button>
+        <button type="button" class="admin-nav-item" data-tab="items">
+          <span class="admin-nav-label">Meus itens</span>
+        </button>
+        <button type="button" class="admin-nav-item" data-tab="claims">
+          <span class="admin-nav-label">Minhas reclamações</span>
+        </button>
+        <button type="button" class="admin-nav-item" data-tab="points">
+          <span class="admin-nav-label">Recompensas</span>
+        </button>
+      </nav>
+      <div class="admin-sidebar-foot">
+        <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
+      </div>
+    </aside>
+    <div class="admin-main">
+      <div id="tabProfile">
+        <h1 style="font-size:1.15rem;font-weight:800;margin-bottom:1rem;">Perfil</h1>
+        <form class="form-card" id="profileForm" style="max-width:480px;">
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" id="pf_username" class="form-control" disabled />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="pf_email" class="form-control" disabled />
+          </div>
+          <div class="form-group">
+            <label for="pf_full_name">Nome completo</label>
+            <input type="text" id="pf_full_name" class="form-control" required maxlength="120" />
+          </div>
+          <div class="form-group">
+            <label for="pf_phone">Telefone</label>
+            <input type="tel" id="pf_phone" class="form-control" required maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label for="pf_address">Morada</label>
+            <input type="text" id="pf_address" class="form-control" maxlength="200" />
+          </div>
+          <div class="form-group">
+            <label for="pf_social">Redes sociais</label>
+            <input type="text" id="pf_social" class="form-control" maxlength="200" />
+          </div>
+          <div id="profileMessage"></div>
+          <button type="submit" class="btn btn-primary" id="profileSaveBtn">Guardar</button>
+          <button type="button" class="btn btn-secondary" id="changePwBtn" style="margin-left:0.5rem;">Alterar palavra-passe</button>
+        </form>
+      </div>
+      <div id="tabItems" style="display:none;">
+        <h1 style="font-size:1.15rem;font-weight:800;margin-bottom:1rem;">Meus itens</h1>
+        <div id="myItemsList"><div class="state-box"><div class="spinner"></div><p>A carregar...</p></div></div>
+      </div>
+      <div id="tabClaims" style="display:none;">
+        <h1 style="font-size:1.15rem;font-weight:800;margin-bottom:1rem;">Minhas reclamações</h1>
+        <div id="myClaimsList"><div class="state-box"><div class="spinner"></div><p>A carregar...</p></div></div>
+      </div>
+      <div id="tabPoints" style="display:none;">
+        <h1 style="font-size:1.15rem;font-weight:800;margin-bottom:1rem;">Recompensas</h1>
+        <div id="myPointsBox"><div class="state-box"><div class="spinner"></div><p>A carregar...</p></div></div>
+      </div>
+    </div>
+  </div>
+  <script src="js/user.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => UserApp.initAccountPage());
+  </script>
+  <script src="js/pwa.js" defer></script>
+</body>
+</html>

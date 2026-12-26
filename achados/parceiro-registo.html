@@ -30,13 +30,9 @@
   <main>
     <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Registar o meu posto</h1>
     <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
-      Qualquer local público (loja, Multicaixa, igreja, esquadra, escola, etc.) pode candidatar-se.
-      Após aprovação pela equipa Achados AO receberá um token de acesso.
+      Qualquer local público (loja, Multicaixa, igreja, esquadra, escola, etc.) pode registar-se.
+      Após o registo pode entrar de imediato na área de parceiro.
     </p>
-
-    <div class="alert alert-info">
-      O pedido fica <strong>pendente</strong> até aprovação. Não terá acesso à área de parceiro enquanto o pedido não for aceite.
-    </div>
 
     <div id="formContainer">
       <form class="form-card" id="partnerRegisterForm" novalidate>
@@ -46,8 +42,8 @@
         </div>
 
         <div class="form-group">
-          <label for="type">Tipo *</label>
-          <select id="type" name="type" class="form-control" required>
+          <label for="type">Tipo (opcional)</label>
+          <select id="type" name="type" class="form-control">
             <option value="">Seleccione...</option>
             <option value="loja">Loja / comércio</option>
             <option value="multicaixa">Multicaixa / agente autorizado</option>
@@ -78,8 +74,8 @@
         </div>
 
         <div class="form-group">
-          <label for="contact_name">Nome do responsável *</label>
-          <input type="text" id="contact_name" name="contact_name" class="form-control" required maxlength="120" />
+          <label for="contact_name">Nome completo *</label>
+          <input type="text" id="contact_name" name="contact_name" class="form-control" required maxlength="120" placeholder="Nome completo do responsável" />
         </div>
 
         <div class="form-group">
@@ -88,27 +84,47 @@
         </div>
 
         <div class="form-group">
-          <label for="application_note">Nota (opcional)</label>
-          <textarea id="application_note" name="application_note" class="form-control" rows="3" maxlength="500" placeholder="Horário, capacidade de armazenamento, etc."></textarea>
+          <label for="email">Email *</label>
+          <input type="email" id="email" name="email" class="form-control" required maxlength="120" placeholder="email@exemplo.com" autocomplete="email" />
         </div>
 
-        <!-- Honeypot: leave empty -->
+        <div class="form-group">
+          <label for="username">Username *</label>
+          <input type="text" id="username" name="username" class="form-control" required maxlength="20" pattern="[a-zA-Z0-9._]{3,20}" placeholder="3–20 caracteres, sem espaços" autocomplete="username" />
+          <small style="color:var(--color-gray-500);">Só letras, números, ponto ou underscore.</small>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Palavra-passe *</label>
+          <div class="password-field">
+            <input type="password" id="password" name="password" class="form-control" required minlength="6" maxlength="100" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+            <button type="button" class="password-toggle" data-target="password">Mostrar</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="password2">Confirmar palavra-passe *</label>
+          <div class="password-field">
+            <input type="password" id="password2" name="password2" class="form-control" required minlength="6" maxlength="100" placeholder="Repita a palavra-passe" autocomplete="new-password" />
+            <button type="button" class="password-toggle" data-target="password2">Mostrar</button>
+          </div>
+        </div>
+
         <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
           <label for="website">Website</label>
           <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
         </div>
 
         <div id="formMessage"></div>
-
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Enviar pedido</button>
+          <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Criar conta do posto</button>
         </div>
       </form>
     </div>
   </main>
 
   <footer class="site-footer">
-    <p>© 2026 Achados AO · Pedidos sujeitos a aprovação</p>
+    <p>© 2026 Achados AO</p>
   </footer>
 
   <script>
@@ -121,18 +137,40 @@
 
       function escapeHtml(str) {
         if (!str) return '';
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       }
+
+      document.querySelectorAll('.password-toggle').forEach((b) => {
+        b.addEventListener('click', () => {
+          const input = document.getElementById(b.getAttribute('data-target'));
+          if (!input) return;
+          const show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          b.textContent = show ? 'Ocultar' : 'Mostrar';
+        });
+      });
 
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         msg.innerHTML = '';
+        const password = form.password.value;
+        const password2 = form.password2.value;
+        if (password !== password2) {
+          msg.innerHTML = '<div class="alert alert-danger">As palavras-passe não coincidem.</div>';
+          return;
+        }
+        if (password.length < 6) {
+          msg.innerHTML = '<div class="alert alert-danger">A palavra-passe deve ter pelo menos 6 caracteres.</div>';
+          return;
+        }
+        const username = form.username.value.trim();
+        if (!/^[a-zA-Z0-9._]{3,20}$/.test(username)) {
+          msg.innerHTML = '<div class="alert alert-danger">Username inválido (3–20: letras, números, . ou _).</div>';
+          return;
+        }
+
         btn.disabled = true;
-        btn.textContent = 'A enviar...';
+        btn.textContent = 'A registar...';
 
         const payload = {
           name: form.name.value.trim(),
@@ -142,14 +180,16 @@
           provincia: form.provincia.value.trim() || 'Luanda',
           contact_name: form.contact_name.value.trim(),
           contact_phone: form.contact_phone.value.trim(),
-          application_note: form.application_note.value.trim(),
+          email: form.email.value.trim(),
+          username: username,
+          password: password,
           website: form.website.value
         };
 
-        if (!payload.name || !payload.type || !payload.address || !payload.municipio || !payload.contact_name || !payload.contact_phone) {
+        if (!payload.name || !payload.address || !payload.municipio || !payload.contact_name || !payload.contact_phone || !payload.email) {
           msg.innerHTML = '<div class="alert alert-danger">Preencha todos os campos obrigatórios.</div>';
           btn.disabled = false;
-          btn.textContent = 'Enviar pedido';
+          btn.textContent = 'Criar conta do posto';
           return;
         }
 
@@ -161,18 +201,24 @@
           });
           const data = await res.json().catch(function () { return {}; });
           if (!res.ok || data.ok === false) {
-            throw new Error(data.error || 'Não foi possível enviar o pedido.');
+            throw new Error(data.error || 'Não foi possível registar.');
+          }
+          if (data.session) {
+            sessionStorage.setItem('achados_partner_session', data.session);
+            if (data.partner && data.partner.name) {
+              sessionStorage.setItem('achados_partner_name', data.partner.name);
+            }
           }
           container.innerHTML =
             '<div class="form-card" style="text-align:center;">' +
-            '<div class="alert alert-success" style="margin-bottom:1rem;">Pedido recebido.</div>' +
-            '<p style="margin-bottom:1rem;">A equipa Achados AO irá analisar e contactá-lo no telefone indicado se o posto for aprovado.</p>' +
-            '<a href="partner.html" class="btn btn-secondary">Voltar à área parceiro</a>' +
+            '<div class="alert alert-success" style="margin-bottom:1rem;">Posto registado com sucesso.</div>' +
+            '<p style="margin-bottom:1rem;">Já pode entrar na área de parceiro.</p>' +
+            '<a href="partner.html" class="btn btn-primary">Ir para a área parceiro</a>' +
             '</div>';
         } catch (err) {
           msg.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message || 'Erro de rede.') + '</div>';
           btn.disabled = false;
-          btn.textContent = 'Enviar pedido';
+          btn.textContent = 'Criar conta do posto';
         }
       });
     })();

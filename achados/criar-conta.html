@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Criar conta – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#C8102E" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <nav class="main-nav" style="display:flex;">
+        <a href="entrar.html">← Entrar</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Criar conta</h1>
+    <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+      Registe-se com dados básicos. Assim a equipa consegue contactá-lo se aparecer algo em seu nome.
+    </p>
+    <form class="form-card" id="registerForm" novalidate>
+      <div class="form-group">
+        <label for="full_name">Nome completo *</label>
+        <input type="text" id="full_name" class="form-control" required maxlength="120" autocomplete="name" />
+      </div>
+      <div class="form-group">
+        <label for="username">Username *</label>
+        <input type="text" id="username" class="form-control" required maxlength="20" pattern="[a-zA-Z0-9._]{3,20}" placeholder="sem espaços" autocomplete="username" />
+        <small style="color:var(--color-gray-500);">3–20 caracteres: letras, números, . ou _</small>
+      </div>
+      <div class="form-group">
+        <label for="email">Email *</label>
+        <input type="email" id="email" class="form-control" required maxlength="120" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label for="phone">Telefone / WhatsApp *</label>
+        <input type="tel" id="phone" class="form-control" required maxlength="30" placeholder="+244 ..." autocomplete="tel" />
+      </div>
+      <div class="form-group">
+        <label for="address">Morada *</label>
+        <input type="text" id="address" class="form-control" required maxlength="200" placeholder="Rua, bairro, município" autocomplete="street-address" />
+      </div>
+      <div class="form-group">
+        <label for="social">Redes sociais (opcional)</label>
+        <input type="text" id="social" class="form-control" maxlength="200" placeholder="Facebook, Instagram, TikTok…" />
+      </div>
+      <div class="form-group">
+        <label for="password">Palavra-passe *</label>
+        <div class="password-field">
+          <input type="password" id="password" class="form-control" required minlength="6" autocomplete="new-password" />
+          <button type="button" class="password-toggle" data-target="password">Mostrar</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="password2">Confirmar palavra-passe *</label>
+        <div class="password-field">
+          <input type="password" id="password2" class="form-control" required minlength="6" autocomplete="new-password" />
+          <button type="button" class="password-toggle" data-target="password2">Mostrar</button>
+        </div>
+      </div>
+      <div style="position:absolute;left:-9999px;" aria-hidden="true">
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+      </div>
+      <div id="formMessage"></div>
+      <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Criar conta</button>
+      <p style="text-align:center;margin-top:1rem;font-size:0.9rem;">
+        Já tem conta? <a href="entrar.html">Entrar</a>
+      </p>
+    </form>
+  </main>
+  <footer class="site-footer"><p>© 2026 Achados AO</p></footer>
+  <script src="js/user.js"></script>
+  <script>
+    document.querySelectorAll('.password-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.getAttribute('data-target'));
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Ocultar' : 'Mostrar';
+      });
+    });
+    if (UserApp.getSession()) location.replace('conta.html');
+    document.getElementById('registerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      UserApp.register();
+    });
+  </script>
+  <script src="js/pwa.js" defer></script>
+</body>
+</html>
