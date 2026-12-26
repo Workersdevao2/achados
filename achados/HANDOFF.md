@@ -20,85 +20,103 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Item | State |
 |------|--------|
-| **Phase** | Auth: user accounts + partner password login (tokens removed) |
-| **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 |
+| **Phase** | Auth: user accounts + partner password login (**partner tokens removed**) |
+| **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | User register/login; partner username/email+password; forgot-password requests; user panel (perfil, itens, reclamações, recompensas) |
-| **Deploy note** | **Must** run new schema SQL on remote D1, then redeploy Worker + static. |
+| **Last major features** | User register/login + panel; partner username/email+password; shared forgot-password form; sessions in D1 |
+| **Deploy** | Schema auth statements on remote D1 **must** be applied with `--command` (full `schema.sql` stops on first duplicate column). Then Worker + static. |
 
-### Auth notes
-- Partner register → status `active` immediately; login with username/email + password (session in D1 `partner_sessions`).
-- Users: `users` table; session in `user_sessions`; pages `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, `js/user.js`.
-- Password: PBKDF2-SHA256 (`pbkdf2:salt:hash`). Min length 6.
-- Forgot password: manual form → `password_reset_requests` (admin can list/handle).
-- GPS / facade photo: deferred.
+### What is implemented (auth)
 
-### Deploy checklist
-1. `wrangler d1 execute … --file=./schema.sql` (ignore duplicate column/table errors).
-2. `npx wrangler deploy` (worker).
-3. Deploy static (all HTML + js/user.js + updated partner.js/public.js/admin.js).
-4. Smoke: criar conta → conta.html; registar posto → partner login; esqueci palavra-passe form.
+- **Users:** `users` + `user_sessions`. Pages: `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, `js/user.js`.
+- **Partners:** `partners.username`, `email`, `password_hash` + `partner_sessions`. Login on `partner.html`; register on `parceiro-registo.html` → **status `active` immediately** (no pending token flow).
+- **Password:** PBKDF2-SHA256 (`pbkdf2:<salt_hex>:<hash_hex>`), min length **6**. Username: `^[a-zA-Z0-9._]{3,20}$`, unique across users and partners.
+- **Forgot password:** `POST /auth/forgot-password` → `password_reset_requests` (manual handling). Shared UI for user + partner.
+- **User panel:** left sidebar — Perfil, Meus itens, Minhas reclamações, Recompensas.
+- **Linking:** optional `session` on submit/claim/challenge sets `items.user_id` / `claims.user_id`; my-items/claims also match phone digits on contact fields.
+- **Admin:** activate partner without issuing token; `set_partner_password`; list/handle password reset requests. UI: “Definir palavra-passe” instead of “Rodar token”.
+- **Deferred:** GPS + facade photo on partner form; automated email/SMS reset.
 
----
+### Still live (pre-auth product)
 
-## Current status (2026-12-25)
-
-| Item | State |
-|------|--------|
-| **Phase** | 1–3 complete + partner self-registration + BI ownership challenge |
-| **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only (KV removed 2026-12-13) |
-| **Live API** | `https://achados-api.dioboss15.workers.dev` |
-| **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Challenge = name + DOB; validation Qs públicas; admin Reclamações shows Doc/DN + photo; photo lightbox on Itens & claims |
-| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/admin.js`, and prior static files if not yet live). |
-
-### What is live and working
-
-- Public search with AND filters; município filter also matches `zone` / `deixei` (token-split on `,; / |`)
-- Finder contact **never** returned on public endpoints
-- Challenge categories: `bi`, `passaporte`, `carta`, `cartoes`, `docs` — private `full_name` + `date_of_birth` (ISO); public **per-word** name mask + DOB mask always `**/**/****` + challenge UI
-- Claimer challenge form: full name + DOB + answers to finder’s validation questions + contact
-- Validation questions labelled **públicas** on Encontrei; shown only inside challenge form (not on search cards)
-- Successful `POST /items/challenge` stores **real answers aligned to questions** in `answers_json` (admin Reclamações Q→A pairing fixed)
-- Face-crop public photos only for `bi` / `passaporte` / `carta`; `cartoes` / `docs` keep normal public photos
-- Challenge name compare is accent-insensitive (`Inácio` ≡ `Inacio`) via NFD strip; DOB exact ISO match
-- Município optional on Encontrei registration
-- PWA: `SW_VERSION = achados-ao-v5`, network-first + `cache: 'no-store'` for HTML/JS
-- Children/people, 7-day hold, partner self-registration, donation intent, soft-delete purge — all as before
+- Public search, BI/docs challenge (name + DOB), face-crop public photos, 7-day hold, donations intent, soft-delete purge, PWA (`SW_VERSION = achados-ao-v5`), finder contact never public.
 
 ### Known limitations / open points
 
-- Any pre-DOB challenge items (with `bi_number` only) will show as “sem dados de validação” until re-registered (owner confirmed no live registrations at change time)
-- Challenge match is exact after accent-strip + upper + collapsed spaces — no fuzzy/typo tolerance; DOB exact only
-- Face crop can still miss on some angles/rotations (Cloudinary falls back to centre crop)
-- Real PayPay API (donation Phase B) still pending owner credentials
+- Full `schema.sql` **cannot** be applied blindly on existing remote D1 (stops at `duplicate column: private_data_json`). Use per-statement `--command` for additive auth DDL (see below).
+- Phone matching for historical finder_contact ↔ user.phone is digit-suffix based (not perfect for all formats).
+- Challenge match still exact (accent-stripped); no fuzzy typo tolerance.
+- Real PayPay API (donation Phase B) still pending owner credentials.
+- GPS / facade photo for partners: **later** (owner confirmed).
+
+### Deploy auth (D1) — do this if tables missing
+
+Do **not** rely on `npx wrangler d1 execute achados-db --remote --file=./schema.sql` alone on an already-migrated DB.
+
+From `worker/`:
+
+```bash
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, full_name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE, phone TEXT NOT NULL, address TEXT, social TEXT, password_hash TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')));"
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS user_sessions (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')));"
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS partner_sessions (session_id TEXT PRIMARY KEY, partner_id TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')));"
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS password_reset_requests (id TEXT PRIMARY KEY, role TEXT NOT NULL, identifier TEXT NOT NULL, phone TEXT, message TEXT, status TEXT DEFAULT 'open', created_at TEXT DEFAULT (datetime('now')), handled_at TEXT);"
+npx wrangler d1 execute achados-db --remote --command="ALTER TABLE partners ADD COLUMN username TEXT;"
+npx wrangler d1 execute achados-db --remote --command="ALTER TABLE partners ADD COLUMN email TEXT;"
+npx wrangler d1 execute achados-db --remote --command="ALTER TABLE partners ADD COLUMN password_hash TEXT;"
+npx wrangler d1 execute achados-db --remote --command="ALTER TABLE items ADD COLUMN user_id TEXT;"
+npx wrangler d1 execute achados-db --remote --command="ALTER TABLE claims ADD COLUMN user_id TEXT;"
+```
+
+Ignore individual “duplicate column” errors. Then:
+
+```bash
+npx wrangler deploy
+```
+
+Redeploy static (Pages): all HTML + `js/user.js` + updated `partner.js` / `public.js` / `admin.js`.
+
+**Verify tables:**
+
+```bash
+npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','user_sessions','partner_sessions','password_reset_requests');"
+```
+
+### Smoke tests
+
+1. `criar-conta.html` → account → `conta.html` (perfil / tabs).
+2. `parceiro-registo.html` → register posto → `partner.html` login with password → Objectos tab.
+3. `recuperar.html` → submit request (check D1 `password_reset_requests` or admin later).
+4. Encontrei while logged in → item appears under Meus itens.
+5. Partner **Alterar palavra-passe** works.
 
 ### Immediate next action for a new AI
 
-1. Confirm deploy of Worker + static after this session.
-2. Smoke-test: register a BI with name+DOB + 1–2 validation Qs → search → challenge with correct name/DOB + answers → admin Reclamações shows real Q→A.
+1. Confirm remote D1 has auth tables/columns; Worker + static redeployed.
+2. Do not reintroduce partner tokens.
 3. Always: clarify → plan minimal diffs → wait for approval → implement → **update this HANDOFF in the same session**.
 
 ---
 
-## Recent work log (2026-12-24 → 2026-12-25)
+## Recent work log
+
+| When | Change | Files | Notes |
+|------|--------|--------|------|
+| 2026-12-27 | **Auth: users + partner password; tokens removed** | `worker/schema.sql`, `worker/src/index.js`, `partner.html`, `parceiro-registo.html`, `js/partner.js`, `js/public.js`, `js/admin.js`, `js/user.js`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, nav on public pages, `README.md`, this HANDOFF | Owner audio + written spec; login immediate; forgot-password manual; user panel sidebar |
+| 2026-12-24→25 | Admin search by public_code; Reclamações Doc/DN + lightbox; challenge DOB + mask extensions | Worker, admin.js, public.js, encontrei.html | See older rows below |
+
+### Older log (2026-12-24 → 2026-12-25)
 
 | Change | Files | Notes |
 |--------|--------|------|
-| Admin: search Itens + Reclamações by exact public_code (Código de registo) | `worker/src/index.js`, `js/admin.js`, `admin.html` | Owner request 2026-12-26; deploy Worker + static |
-| Admin Reclamações: show Doc name+DN + item photo; photo thumbs open lightbox (Itens + claims) | `worker/src/index.js` (list_claims), `js/admin.js` | Owner request 2026-12-26; deploy Worker + static |
-| Challenge private field: BI number → **date of birth**; validation Qs públicas; claimer answers stored for admin Reclamações | `worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
-| Challenge+mask extended to passaporte, carta, cartoes, docs (same private fields, dynamic labels, face-crop only for photo-IDs) | `worker/src/index.js`, `js/public.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
-| BI public name mask: first 2 letters of **each** word + length-based stars; short-name rules; accent-insensitive challenge match | `worker/src/index.js` only | Owner request 2026-12-25; deploy Worker |
-| Public search município also matches zone/deixei; form hint + empty-state tip | `worker/src/index.js`, `pesquisar.html`, `js/public.js` | Fixed false negatives when user pastes full address into município |
-| BI ownership challenge (masked name/BI + prove full data) | Worker + `encontrei.html` + `js/public.js` + `js/admin.js` | Owner audio requirement |
-| Challenge success creates claim with claimant contact | Worker + `public.js` | So admin Reclamações is not empty after challenge |
-| Município optional on register | `encontrei.html`, `public.js`, Worker submit | — |
-| Public BI photos = face-only Cloudinary crop | Worker `publicBiPhotoUrls` | `g_auto:face` + zoom; full image still admin-only |
-| Face crop tuning | Worker | Switched to `g_auto:face` + `z_1.2` after `g_face` missed faces |
-| SW stale JS fix | `sw.js` | `cache: 'no-store'` for HTML/JS; `SW_VERSION = achados-ao-v5` |
-| README brought in line with live features | `README.md` | BI challenge, face crop, finder contact private, município optional, SW v5, `/items/challenge` route |
+| Admin: search Itens + Reclamações by exact public_code | `worker/src/index.js`, `js/admin.js`, `admin.html` | Owner request |
+| Admin Reclamações: Doc name+DN + photo lightbox | Worker, `js/admin.js` | Owner request |
+| Challenge: BI number → **date of birth**; validation Qs públicas | Worker, public.js, admin.js, encontrei.html | Owner request |
+| Challenge+mask: passaporte, carta, cartoes, docs | Worker, public.js, encontrei.html | — |
+| BI name mask per-word; accent-insensitive match | Worker | — |
+| Município search also zone/deixei | Worker, pesquisar, public.js | — |
+| Face-only public photos for photo-IDs | Worker | `g_auto:face` |
+| SW stale JS fix | `sw.js` | `achados-ao-v5` |
 
 ---
 
@@ -114,7 +132,7 @@ Non-profit / ONG model; Portuguese (Angola); primary market Angola / Portuguese-
 
 **Location:** `/home/workdir/artifacts/achados/`  
 **Live API:** `https://achados-api.dioboss15.workers.dev`  
-**API_BASE** is set in `js/public.js`, `js/partner.js`, `js/admin.js`.
+**API_BASE** is set in `js/public.js`, `js/partner.js`, `js/admin.js`, `js/user.js` (or `window.ACHADOS_API_BASE`).
 
 ---
 
