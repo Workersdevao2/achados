@@ -100,21 +100,24 @@ const PartnerApp = {
   },
 
   async login() {
-    const idInput = document.getElementById('identifier');
+    const idInput = document.getElementById('identifier') || document.getElementById('token');
     const pwInput = document.getElementById('password');
     const msg = document.getElementById('loginMessage');
     const btn = document.getElementById('loginBtn');
     const identifier = (idInput?.value || '').trim();
-    const password = pwInput?.value || '';
+    const password = (pwInput?.value != null ? pwInput.value : '');
 
-    if (!identifier || !password) {
-      msg.innerHTML = `<div class="alert alert-danger">Introduza username/email e palavra-passe.</div>`;
+    // Password login: identifier + password. (Legacy token-only forms: identifier field only.)
+    if (!identifier || (pwInput && !password)) {
+      if (msg) msg.innerHTML = `<div class="alert alert-danger">Introduza username/email e palavra-passe.</div>`;
       return;
     }
 
-    btn.disabled = true;
-    btn.textContent = 'A entrar...';
-    msg.innerHTML = '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'A entrar...';
+    }
+    if (msg) msg.innerHTML = '';
 
     try {
       const res = await fetch(`${API_BASE}/partner/data`, {
@@ -122,9 +125,13 @@ const PartnerApp = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'login', identifier, password })
       });
-      const data = await res.json();
+      let data = {};
+      try { data = await res.json(); } catch (_) { /* empty body */ }
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Credenciais inválidas');
+        throw new Error(data.error || ('Erro HTTP ' + res.status));
+      }
+      if (!data.session) {
+        throw new Error('Resposta sem sessão. Actualize a página (Ctrl+Shift+R) e tente de novo.');
       }
 
       this.session = data.session;
@@ -138,10 +145,17 @@ const PartnerApp = {
       this._setPartnerLabels(data.partner);
       this.loadItems();
     } catch (err) {
-      msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+      console.error('partner login', err);
+      if (msg) {
+        msg.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message || 'Falha no login')}</div>`;
+      } else {
+        alert(err.message || 'Falha no login');
+      }
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Entrar';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Entrar';
+      }
     }
   },
 
@@ -547,10 +561,13 @@ const PartnerApp = {
       const overlay = document.getElementById('appModal');
       const errEl = document.getElementById('modalError');
       const bodyEl = document.getElementById('modalBody');
-      document.getElementById('modalTitle').textContent = title;
-      bodyEl.textContent = body;
-      errEl.hidden = true;
-      errEl.textContent = '';
+      const titleEl = document.getElementById('modalTitle');
+      if (titleEl) titleEl.textContent = title;
+      if (bodyEl) bodyEl.textContent = body;
+      if (errEl) {
+        errEl.hidden = true;
+        errEl.textContent = '';
+      }
       const confirmBtn = document.getElementById('modalConfirm');
       const cancelBtn = document.getElementById('modalCancel');
       confirmBtn.textContent = confirmLabel;
@@ -558,8 +575,9 @@ const PartnerApp = {
       cancelBtn.textContent = cancelLabel;
       cancelBtn.style.display = showCancel ? '' : 'none';
       overlay.hidden = false;
+      overlay.style.display = '';
       overlay.setAttribute('aria-hidden', 'false');
-      confirmBtn.focus();
+      if (confirmBtn) confirmBtn.focus();
     });
   },
 
@@ -574,6 +592,7 @@ const PartnerApp = {
     const overlay = document.getElementById('appModal');
     if (!overlay) return;
     overlay.hidden = true;
+    overlay.style.display = 'none';
     overlay.setAttribute('aria-hidden', 'true');
     const bodyEl = document.getElementById('modalBody');
     if (bodyEl) bodyEl.textContent = '';
@@ -606,6 +625,10 @@ const PartnerApp = {
 
   _showModalError(message) {
     const errEl = document.getElementById('modalError');
+    if (!errEl) {
+      console.warn(message);
+      return;
+    }
     errEl.textContent = message;
     errEl.hidden = false;
   },
