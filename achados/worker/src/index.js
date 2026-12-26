@@ -1510,7 +1510,8 @@ async function handleAdmin(request, env) {
       SELECT c.id, c.item_id, c.public_code, c.claimant_contact, c.answers_json, c.status,
              c.partner_note, c.created_at, c.archived_at,
              i.description_public, i.category, i.status AS item_status,
-             i.validation_questions_json, p.name AS partner_name
+             i.validation_questions_json, i.private_data_json, i.photo_urls_json,
+             p.name AS partner_name
       FROM claims c
       JOIN items i ON i.id = c.item_id
       LEFT JOIN partners p ON p.id = i.partner_id
@@ -1529,22 +1530,31 @@ async function handleAdmin(request, env) {
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
 
-    const claims = (results || []).map((row) => ({
-      id: row.id,
-      item_id: row.item_id,
-      public_code: row.public_code,
-      claimant_contact: row.claimant_contact,
-      answers: parseJsonArray(row.answers_json),
-      validation_questions: parseJsonArray(row.validation_questions_json),
-      status: row.status,
-      partner_note: row.partner_note,
-      created_at: row.created_at,
-      archived_at: row.archived_at || null,
-      description_public: row.description_public,
-      category: row.category,
-      item_status: row.item_status,
-      partner_name: row.partner_name
-    }));
+    const claims = (results || []).map((row) => {
+      let private_data = {};
+      try { private_data = JSON.parse(row.private_data_json || '{}'); } catch (_) {}
+      const isSensitive =
+        PEOPLE_CATEGORIES.includes(row.category) || CHALLENGE_CATEGORIES.includes(row.category);
+      return {
+        id: row.id,
+        item_id: row.item_id,
+        public_code: row.public_code,
+        claimant_contact: row.claimant_contact,
+        answers: parseJsonArray(row.answers_json),
+        validation_questions: parseJsonArray(row.validation_questions_json),
+        status: row.status,
+        partner_note: row.partner_note,
+        created_at: row.created_at,
+        archived_at: row.archived_at || null,
+        description_public: row.description_public,
+        category: row.category,
+        item_status: row.item_status,
+        partner_name: row.partner_name,
+        // Admin-only: identity context + full photos for the claimed item
+        private_data: isSensitive ? private_data : {},
+        photo_urls: parseJsonArray(row.photo_urls_json)
+      };
+    });
     return json({ ok: true, claims });
   }
 

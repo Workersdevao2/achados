@@ -826,6 +826,21 @@ const AdminApp = {
         ).join('');
         const canAct = !c.archived_at && (c.status === 'pendente' || c.status === 'em_analise');
         const archived = !!c.archived_at;
+        const pd = c.private_data || {};
+        const CHALLENGE_CATS = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
+        const docLine = (CHALLENGE_CATS.includes(c.category) && (pd.full_name || pd.date_of_birth || pd.bi_number))
+          ? `<div style="font-size:0.85rem;margin-top:0.35rem;color:#92400e;">
+               Doc: <strong>${escapeHtml(pd.full_name || '—')}</strong>
+               · DN <code>${escapeHtml(pd.date_of_birth || pd.bi_number || '—')}</code>
+             </div>`
+          : '';
+        const peopleLine = (c.category === 'crianca' || c.category === 'pessoa') && (pd.first_name || pd.nickname)
+          ? `<div style="font-size:0.85rem;margin-top:0.35rem;color:#7f1d1d;">
+               ${escapeHtml([pd.first_name, pd.last_name].filter(Boolean).join(' '))}
+               ${pd.nickname ? ' (“' + escapeHtml(pd.nickname) + '”)' : ''}
+             </div>`
+          : '';
+        const photos = safePhotoThumbs(c.photo_urls);
         return `
           <div class="partner-item">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
@@ -837,6 +852,9 @@ const AdminApp = {
                   · Contacto: ${escapeHtml(c.claimant_contact)}
                 </div>
                 <div style="font-size:0.8rem;color:var(--color-gray-500);">Item: ${escapeHtml(c.item_status || '')}</div>
+                ${docLine}
+                ${peopleLine}
+                ${photos}
                 ${pairs || '<div style="font-size:0.85rem;margin-top:0.25rem;color:var(--color-gray-500);">Sem perguntas</div>'}
                 ${c.partner_note ? `<div style="font-size:0.8rem;margin-top:0.35rem;">Nota: ${escapeHtml(c.partner_note)}</div>` : ''}
                 ${archived ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.25rem;">Arquivada: ${new Date(c.archived_at + 'Z').toLocaleString('pt-AO')}</div>` : ''}
@@ -944,6 +962,28 @@ const AdminApp = {
         showCancel: false
       });
     }
+  },
+
+  openPhotoLightbox(url) {
+    if (typeof url !== 'string' || !url.startsWith('https://')) return;
+    try {
+      const host = new URL(url).hostname;
+      if (host !== 'res.cloudinary.com' && !host.endsWith('.cloudinary.com')) return;
+    } catch {
+      return;
+    }
+    const safe = url.replace(/"/g, '');
+    return this.showModal({
+      title: 'Fotografia',
+      htmlBody: `<div style="text-align:center;">
+        <img src="${safe}" alt="" style="max-width:100%;max-height:70vh;border-radius:8px;border:1px solid #e2e8f0;" />
+        <p style="margin-top:0.75rem;font-size:0.85rem;">
+          <a href="${safe}" target="_blank" rel="noopener noreferrer">Abrir original noutro separador</a>
+        </p>
+      </div>`,
+      confirmLabel: 'Fechar',
+      showCancel: false
+    });
   },
 
   showModal({ title, body, htmlBody, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
@@ -1089,12 +1129,14 @@ function safePhotoThumbs(urls) {
   });
   if (!safe.length) return '';
   return `<div class="item-photo-row">${safe
-    .map(
-      (u) =>
-        `<a href="${u.replace(/"/g, '')}" target="_blank" rel="noopener noreferrer" class="item-photo-link">
-          <img class="item-photo-thumb" src="${u.replace(/"/g, '')}" alt="" loading="lazy" width="96" height="96" />
-        </a>`
-    )
+    .map((u) => {
+      const src = u.replace(/"/g, '');
+      return `<button type="button" class="item-photo-link" style="border:none;background:none;padding:0;cursor:zoom-in;"
+          onclick="AdminApp.openPhotoLightbox('${src.replace(/'/g, "\\'")}')"
+          aria-label="Ver foto em tamanho completo">
+          <img class="item-photo-thumb" src="${src}" alt="" loading="lazy" width="96" height="96" />
+        </button>`;
+    })
     .join('')}</div>`;
 }
 

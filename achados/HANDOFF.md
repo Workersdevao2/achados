@@ -24,8 +24,8 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only (KV removed 2026-12-13) |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Challenge uses **full name + date of birth** (not BI number); validation Qs are public for claimer; real answers stored in claims |
-| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html`). |
+| **Last major features** | Challenge = name + DOB; validation Qs públicas; admin Reclamações shows Doc/DN + photo; photo lightbox on Itens & claims |
+| **Deploy note** | **Worker + static** must both be redeployed (`worker/src/index.js`, `js/admin.js`, and prior static files if not yet live). |
 
 ### What is live and working
 
@@ -60,6 +60,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Change | Files | Notes |
 |--------|--------|------|
+| Admin Reclamações: show Doc name+DN + item photo; photo thumbs open lightbox (Itens + claims) | `worker/src/index.js` (list_claims), `js/admin.js` | Owner request 2026-12-26; deploy Worker + static |
 | Challenge private field: BI number → **date of birth**; validation Qs públicas; claimer answers stored for admin Reclamações | `worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | Challenge+mask extended to passaporte, carta, cartoes, docs (same private fields, dynamic labels, face-crop only for photo-IDs) | `worker/src/index.js`, `js/public.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | BI public name mask: first 2 letters of **each** word + length-based stars; short-name rules; accent-insensitive challenge match | `worker/src/index.js` only | Owner request 2026-12-25; deploy Worker |
