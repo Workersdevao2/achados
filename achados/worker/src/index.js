@@ -755,6 +755,15 @@ function normalizeBiNumber(s) {
     .replace(/[\s.\-\/]/g, '');
 }
 
+/** Normalize public registration code for exact admin lookup (AO-UKHUAH). */
+function normalizePublicCode(s) {
+  return String(s || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/[–—]/g, '-');
+}
+
 /**
  * Normalize / validate date of birth as ISO YYYY-MM-DD.
  * Accepts only a real calendar date in a reasonable person range (1920–today).
@@ -1408,6 +1417,7 @@ async function handleAdmin(request, env) {
   if (action === 'list_items') {
     const statusFilter = data?.status || '';
     const includeDeleted = data?.include_deleted === true;
+    const publicCode = normalizePublicCode(data?.public_code);
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
              i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
@@ -1426,8 +1436,13 @@ async function handleAdmin(request, env) {
       where.push(`i.status = ?`);
       params.push(statusFilter);
     }
+    if (publicCode) {
+      // Exact match after normalize (case/spaces/hyphen variants)
+      where.push(`replace(upper(i.public_code), ' ', '') = ?`);
+      params.push(publicCode);
+    }
     if (where.length) sql += ` WHERE ` + where.join(' AND ');
-    sql += ` ORDER BY CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END, i.created_at DESC LIMIT 100`;
+    sql += ` ORDER BY CASE WHEN i.category = 'crianca' THEN 0 ELSE 1 END, i.created_at DESC LIMIT ${publicCode ? 10 : 100}`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
     const items = (results || []).map((row) => {
@@ -1506,6 +1521,7 @@ async function handleAdmin(request, env) {
   if (action === 'list_claims') {
     const statusFilter = data?.status || '';
     const includeArchived = data?.include_archived === true;
+    const publicCode = normalizePublicCode(data?.public_code);
     let sql = `
       SELECT c.id, c.item_id, c.public_code, c.claimant_contact, c.answers_json, c.status,
              c.partner_note, c.created_at, c.archived_at,
@@ -1525,8 +1541,12 @@ async function handleAdmin(request, env) {
     if (!includeArchived) {
       where.push(`c.archived_at IS NULL`);
     }
+    if (publicCode) {
+      where.push(`replace(upper(c.public_code), ' ', '') = ?`);
+      params.push(publicCode);
+    }
     if (where.length) sql += ` WHERE ` + where.join(' AND ');
-    sql += ` ORDER BY c.created_at DESC LIMIT 100`;
+    sql += ` ORDER BY c.created_at DESC LIMIT ${publicCode ? 20 : 100}`;
     const stmt = env.DB.prepare(sql);
     const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
 

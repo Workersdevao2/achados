@@ -60,6 +60,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Change | Files | Notes |
 |--------|--------|------|
+| Admin: search Itens + Reclamações by exact public_code (Código de registo) | `worker/src/index.js`, `js/admin.js`, `admin.html` | Owner request 2026-12-26; deploy Worker + static |
 | Admin Reclamações: show Doc name+DN + item photo; photo thumbs open lightbox (Itens + claims) | `worker/src/index.js` (list_claims), `js/admin.js` | Owner request 2026-12-26; deploy Worker + static |
 | Challenge private field: BI number → **date of birth**; validation Qs públicas; claimer answers stored for admin Reclamações | `worker/src/index.js`, `js/public.js`, `js/admin.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |
 | Challenge+mask extended to passaporte, carta, cartoes, docs (same private fields, dynamic labels, face-crop only for photo-IDs) | `worker/src/index.js`, `js/public.js`, `encontrei.html` | Owner request 2026-12-25; deploy Worker + static |

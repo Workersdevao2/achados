@@ -50,6 +50,21 @@ const AdminApp = {
     document.getElementById('claimStatusFilter')?.addEventListener('change', () => this.loadClaims());
     document.getElementById('includeArchivedClaims')?.addEventListener('change', () => this.loadClaims());
 
+    const wireCodeFilter = (inputId, loadFn) => {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadFn.call(this);
+        }
+      });
+      el.addEventListener('search', () => loadFn.call(this)); // native clear (x) on type=search
+      el.addEventListener('change', () => loadFn.call(this));
+    };
+    wireCodeFilter('itemCodeFilter', this.loadItems);
+    wireCodeFilter('claimCodeFilter', this.loadClaims);
+
     document.querySelectorAll('.admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
@@ -193,16 +208,18 @@ const AdminApp = {
     list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
     const status = document.getElementById('statusFilter')?.value || '';
     const includeDeleted = !!document.getElementById('includeDeleted')?.checked;
+    const public_code = (document.getElementById('itemCodeFilter')?.value || '').trim();
 
     try {
       const data = await this.api({
         action: 'list_items',
         session: this.session,
-        data: { status, include_deleted: includeDeleted }
+        data: { status, include_deleted: includeDeleted, public_code }
       });
       const items = data.items || [];
       if (items.length === 0) {
-        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>Nenhum item encontrado.</p></div>`;
+        const emptyMsg = public_code ? 'Código não encontrado' : 'Nenhum item encontrado.';
+        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>${emptyMsg}</p></div>`;
         return;
       }
 
@@ -807,16 +824,18 @@ const AdminApp = {
     list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
     const status = document.getElementById('claimStatusFilter')?.value || '';
     const includeArchived = document.getElementById('includeArchivedClaims')?.checked === true;
+    const public_code = (document.getElementById('claimCodeFilter')?.value || '').trim();
 
     try {
       const data = await this.api({
         action: 'list_claims',
         session: this.session,
-        data: { status, include_archived: includeArchived }
+        data: { status, include_archived: includeArchived, public_code }
       });
       const claims = data.claims || [];
       if (claims.length === 0) {
-        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>Nenhuma reclamação.</p></div>`;
+        const emptyMsg = public_code ? 'Código não encontrado' : 'Nenhuma reclamação.';
+        list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>${emptyMsg}</p></div>`;
         return;
       }
 
