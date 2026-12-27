@@ -103,6 +103,24 @@ a:hover { text-decoration: underline; }
 
 .main-nav.open { display: flex; }
 
+/* Single back-link pages: keep nav on the same header row (right), never the mobile dropdown strip */
+.main-nav.main-nav--inline {
+  display: flex;
+  position: static;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.main-nav.main-nav--inline a {
+  padding: 0.35rem 0;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
 .main-nav a {
   color: var(--color-gray-900);
   font-weight: 500;

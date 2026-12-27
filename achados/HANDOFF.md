@@ -102,6 +102,7 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-27 | **Header: compact single back-link nav** | `css/styles.css`, `parceiro-registo.html`, `partner.html`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `admin.html` | Owner: tall white bar hid text; `.main-nav--inline` keeps link top-right same row as logo (no mobile dropdown strip) |
 | 2026-12-27 | **Auth: users + partner password; tokens removed** | `worker/schema.sql`, `worker/src/index.js`, `partner.html`, `parceiro-registo.html`, `js/partner.js`, `js/public.js`, `js/admin.js`, `js/user.js`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, nav on public pages, `README.md`, this HANDOFF | Owner audio + written spec; login immediate; forgot-password manual; user panel sidebar |
 | 2026-12-24→25 | Admin search by public_code; Reclamações Doc/DN + lightbox; challenge DOB + mask extensions | Worker, admin.js, public.js, encontrei.html | See older rows below |
 
