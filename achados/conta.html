@@ -19,21 +19,25 @@
         <a href="index.html" class="admin-sidebar-public" title="Voltar ao site">←</a>
       </div>
       <nav class="admin-nav" id="accountTabs">
-        <button type="button" class="admin-nav-item active" data-tab="profile">
+        <button type="button" class="admin-nav-item active" data-tab="profile" title="Perfil">
+          <span class="admin-nav-icon" aria-hidden="true" data-icon="partners"></span>
           <span class="admin-nav-label">Perfil</span>
         </button>
-        <button type="button" class="admin-nav-item" data-tab="items">
+        <button type="button" class="admin-nav-item" data-tab="items" title="Meus itens">
+          <span class="admin-nav-icon" aria-hidden="true" data-icon="package"></span>
           <span class="admin-nav-label">Meus itens</span>
         </button>
-        <button type="button" class="admin-nav-item" data-tab="claims">
+        <button type="button" class="admin-nav-item" data-tab="claims" title="Minhas reclamações">
+          <span class="admin-nav-icon" aria-hidden="true" data-icon="clipboard"></span>
           <span class="admin-nav-label">Minhas reclamações</span>
         </button>
-        <button type="button" class="admin-nav-item" data-tab="points">
+        <button type="button" class="admin-nav-item" data-tab="points" title="Recompensas">
+          <span class="admin-nav-icon" aria-hidden="true" data-icon="star"></span>
           <span class="admin-nav-label">Recompensas</span>
         </button>
       </nav>
       <div class="admin-sidebar-foot">
-        <button type="button" class="btn btn-secondary btn-block" id="logoutBtn">Sair</button>
+        <button type="button" class="btn btn-secondary btn-block" id="logoutBtn" title="Sair">Sair</button>
       </div>
     </aside>
     <div class="admin-main">
@@ -83,9 +87,17 @@
       </div>
     </div>
   </div>
-  <script src="js/user.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/user.js?v=auth2"></script>
   <script>
-    document.addEventListener('DOMContentLoaded', () => UserApp.initAccountPage());
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.AchadosIcons) {
+        document.querySelectorAll('[data-icon]').forEach(function (el) {
+          el.innerHTML = AchadosIcons.svg(el.getAttribute('data-icon'));
+        });
+      }
+      UserApp.initAccountPage();
+    });
   </script>
   <script src="js/pwa.js" defer></script>
 </body>
