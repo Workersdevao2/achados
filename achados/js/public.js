@@ -261,7 +261,7 @@ const AchadosPublic = {
         descPlaceholder: 'Ex: Bilhete de Identidade',
         descHint: 'Descrição genérica apenas (ex.: Bilhete de Identidade). Nome e data de nascimento vão nos campos privados acima.',
         partnerHint: 'Se escolher um posto, entregue o documento físico lá e mostre o código de registo.',
-        photoHint: 'Evite fotos legíveis do documento. Preferir foto genérica ou nenhuma.',
+        photoHint: 'Se enviar foto, aproxime a câmara até o documento inteiro preencher a imagem (sem espaços grandes à volta). Fotos de longe falham o recorte público do rosto e podem mostrar o cartão completo. A equipa Achados AO continua a ver a foto original completa.',
         photoLabel: 'Fotografia (opcional)',
         vqHint: 'Visíveis na reclamação para o titular responder. Evite dados que identifiquem demais o documento.',
         vq1: 'Ex: Cor da capa do BI?',
