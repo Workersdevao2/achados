@@ -74,6 +74,32 @@ const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
 /** Photo-ID categories: public photos are face-crop only */
 const FACE_CROP_CATEGORIES = ['bi', 'passaporte', 'carta'];
 
+/**
+ * Light typo / alias groups for public keyword search (AND of tokens).
+ * Tokens that appear in the same group are treated as equivalent.
+ */
+const SEARCH_TOKEN_GROUPS = [
+  ['identidade', 'indentidade', 'identidae', 'identidad', 'identid'],
+  ['bilhete', 'bilhet', 'bilhetede'],
+  ['passaporte', 'pasaporte', 'passport', 'passaorte'],
+  ['carta', 'conducao', 'condução'],
+  ['cartao', 'cartão', 'cartoes', 'cartões', 'multicaixa'],
+  ['documento', 'documentos', 'doc', 'docs'],
+  ['crianca', 'criança', 'criancas', 'crianças', 'menor'],
+  ['pessoa', 'pessoas', 'individuo', 'indivíduo']
+];
+
+/** Keyword tokens that also imply an item category filter (OR with field match). */
+const SEARCH_CATEGORY_ALIASES = {
+  bi: ['bi', 'bilhete', 'identidade', 'indentidade', 'identidae', 'identidad', 'identid'],
+  passaporte: ['passaporte', 'pasaporte', 'passport', 'passaorte'],
+  carta: ['carta', 'conducao', 'condução'],
+  cartoes: ['cartao', 'cartão', 'cartoes', 'cartões', 'multicaixa'],
+  docs: ['documento', 'documentos', 'doc', 'docs', 'diploma', 'certificado'],
+  crianca: ['crianca', 'criança', 'criancas', 'crianças', 'menor'],
+  pessoa: ['pessoa', 'pessoas', 'individuo', 'indivíduo']
+};
+
 /** Public Cloudinary identifiers (safe to expose). Secret stays in env only. */
 const CLOUDINARY_CLOUD_NAME = 'cbr4gsjm';
 const CLOUDINARY_API_KEY = '389414115195455';
@@ -101,6 +127,43 @@ function generateCode() {
 
 function generateId() {
   return crypto.randomUUID();
+}
+
+/** Split keyword into search tokens (keep public codes like AO-XXXXXX intact). */
+function tokenizeSearchQuery(q) {
+  const raw = String(q || '').trim().toLowerCase();
+  if (!raw) return [];
+  return raw
+    .split(/\s+/)
+    .flatMap((part) => {
+      if (/^[a-z0-9]{1,4}-[a-z0-9]{4,}$/i.test(part)) return [part];
+      return part.split(/[,.;:/|+_+]+/).filter(Boolean);
+    })
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3);
+}
+
+/** Expand a token with its typo/alias group (always includes the original). */
+function expandSearchToken(token) {
+  const t = String(token || '').toLowerCase();
+  const out = new Set([t]);
+  for (const group of SEARCH_TOKEN_GROUPS) {
+    if (group.includes(t)) {
+      for (const g of group) out.add(g);
+      break;
+    }
+  }
+  return [...out];
+}
+
+/** Categories implied by a keyword token (for OR with field matches). */
+function categoriesForSearchToken(token) {
+  const t = String(token || '').toLowerCase();
+  const cats = [];
+  for (const [cat, aliases] of Object.entries(SEARCH_CATEGORY_ALIASES)) {
+    if (aliases.includes(t)) cats.push(cat);
+  }
+  return cats;
 }
 
 const TOKEN_HASH_PREFIX = 'sha256:';
@@ -523,16 +586,43 @@ async function handlePublicItems(url, env) {
     params.push('%' + deixei + '%');
   }
   if (q) {
-    // Search public description/zone OR (for people) first_name / nickname inside private JSON
-    sql += ` AND (
-      lower(i.description_public) LIKE ? OR lower(i.zone) LIKE ? OR lower(i.public_code) LIKE ?
-      OR lower(COALESCE(i.modelo, '')) LIKE ? OR lower(COALESCE(i.deixei, '')) LIKE ?
-      OR lower(COALESCE(json_extract(i.private_data_json, '$.first_name'), '')) LIKE ?
-      OR lower(COALESCE(json_extract(i.private_data_json, '$.nickname'), '')) LIKE ?
-      OR lower(COALESCE(json_extract(i.private_data_json, '$.last_name'), '')) LIKE ?
-    )`;
-    const like = '%' + q + '%';
-    params.push(like, like, like, like, like, like, like, like);
+    // Light typo-tolerant search: tokenize, expand aliases, AND tokens together.
+    // Each token matches public fields OR (for people) private name JSON OR implied category.
+    const tokens = tokenizeSearchQuery(q);
+    const effectiveTokens = tokens.length ? tokens : (q.length >= 3 ? [q] : []);
+
+    for (const token of effectiveTokens) {
+      const variants = expandSearchToken(token);
+      const impliedCats = new Set();
+      for (const v of variants) {
+        for (const c of categoriesForSearchToken(v)) impliedCats.add(c);
+      }
+
+      const fieldClauses = [];
+      for (const v of variants) {
+        const like = '%' + v + '%';
+        fieldClauses.push(
+          `lower(i.description_public) LIKE ?`,
+          `lower(i.zone) LIKE ?`,
+          `lower(i.public_code) LIKE ?`,
+          `lower(COALESCE(i.modelo, '')) LIKE ?`,
+          `lower(COALESCE(i.deixei, '')) LIKE ?`,
+          `lower(COALESCE(json_extract(i.private_data_json, '$.first_name'), '')) LIKE ?`,
+          `lower(COALESCE(json_extract(i.private_data_json, '$.nickname'), '')) LIKE ?`,
+          `lower(COALESCE(json_extract(i.private_data_json, '$.last_name'), '')) LIKE ?`
+        );
+        params.push(like, like, like, like, like, like, like, like);
+      }
+
+      const catList = [...impliedCats];
+      let catSql = '';
+      if (catList.length) {
+        catSql = ` OR i.category IN (${catList.map(() => '?').join(', ')})`;
+        params.push(...catList);
+      }
+
+      sql += ` AND (${fieldClauses.join(' OR ')}${catSql})`;
+    }
   }
 
   sql += ` ORDER BY

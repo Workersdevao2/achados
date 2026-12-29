@@ -16,16 +16,16 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 ---
 
-## Current status (2026-12-27)
+## Current status (2026-12-29)
 
 | Item | State |
 |------|--------|
-| **Phase** | Auth: user accounts + partner password login (**partner tokens removed**) |
+| **Phase** | Auth live + public search typo tolerance + BI photo UX hint |
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | User register/login + panel; partner username/email+password; shared forgot-password form; sessions in D1 |
-| **Deploy** | Schema auth statements on remote D1 **must** be applied with `--command` (full `schema.sql` stops on first duplicate column). Then Worker + static. |
+| **Last major features** | Keyword search: token AND + common PT typo aliases + category shortcuts; BI register photo hint (fill frame with whole document) |
+| **Deploy** | **Worker must be redeployed** for search changes. Static `js/public.js` must be redeployed for photo hint. Schema auth: still use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
 
@@ -40,10 +40,12 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 ### Still live (pre-auth product)
 
-- Public search, BI/docs challenge (name + DOB), face-crop public photos, 7-day hold, donations intent, soft-delete purge, PWA (`SW_VERSION = achados-ao-v5`), finder contact never public.
+- Public search (now light typo-tolerant on `q`), BI/docs challenge (name + DOB), face-crop public photos (`g_auto:face`), 7-day hold, donations intent, soft-delete purge, PWA (`SW_VERSION = achados-ao-v5`), finder contact never public.
 
 ### Known limitations / open points
 
+- Face crop still fails when the ID is photographed from far away (Cloudinary falls back to centre crop). UX hint on register form; transform itself unchanged.
+- Keyword typo map is a **fixed alias list** (not full edit-distance). Unknown misspellings still miss.
 - Full `schema.sql` **cannot** be applied blindly on existing remote D1 (stops at `duplicate column: private_data_json`). Use per-statement `--command` for additive auth DDL (see below).
 - Phone matching for historical finder_contact ↔ user.phone is digit-suffix based (not perfect for all formats).
 - Challenge match still exact (accent-stripped); no fuzzy typo tolerance.
@@ -102,6 +104,8 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-29 | **Public search: light typo tolerance** | `worker/src/index.js` | Tokenize `q` (AND tokens ≥3); alias groups (indentidade↔identidade, etc.); category shortcuts for BI/docs; public codes kept whole. **Needs Worker deploy.** |
+| 2026-12-29 | **BI photo hint on register form** | `js/public.js` | `COPY.bi.photoHint`: fill frame with whole document (not face-only zoom). Staff still see original. **Needs static deploy.** |
 | 2026-12-27 | **Header: compact single back-link nav** | `css/styles.css`, `parceiro-registo.html`, `partner.html`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `admin.html` | Owner: tall white bar hid text; `.main-nav--inline` keeps link top-right same row as logo (no mobile dropdown strip) |
 | 2026-12-27 | **Auth: users + partner password; tokens removed** | `worker/schema.sql`, `worker/src/index.js`, `partner.html`, `parceiro-registo.html`, `js/partner.js`, `js/public.js`, `js/admin.js`, `js/user.js`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, nav on public pages, `README.md`, this HANDOFF | Owner audio + written spec; login immediate; forgot-password manual; user panel sidebar |
 | 2026-12-24→25 | Admin search by public_code; Reclamações Doc/DN + lightbox; challenge DOB + mask extensions | Worker, admin.js, public.js, encontrei.html | See older rows below |
