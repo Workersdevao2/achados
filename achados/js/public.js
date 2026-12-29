@@ -679,13 +679,13 @@ const AchadosPublic = {
                 </div>
               ` : ''}
               <div class="meta">
-                ${it.zone ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Onde encontrou:</strong> ${escapeHtml(it.zone)}</span>` : ''}
-                ${it.municipio ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Município:</strong> ${escapeHtml(it.municipio)}</span>` : ''}
-                ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} <strong>Modelo:</strong> ${escapeHtml(it.modelo)}</span>` : ''}
-                ${it.deixei ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Onde deixou:</strong> ${escapeHtml(it.deixei)}</span>` : ''}
-                ${it.found_date_approx ? `<span class="meta-with-icon">${uiIcon('calendar')} <strong>Data (aprox.):</strong> ${escapeHtml(it.found_date_approx)}</span>` : ''}
-                ${it.partner_name ? `<span class="meta-with-icon">${uiIcon('building')} <strong>Posto:</strong> ${escapeHtml(it.partner_name)}</span>` : ''}
-                <span class="meta-with-icon">${uiIcon('tag')} <strong>Código:</strong> <code>${escapeHtml(it.public_code || '')}</code></span>
+                ${it.zone ? `<div class="meta-row"><span class="meta-label">Onde foi encontrado</span><span class="meta-value">${escapeHtml(it.zone)}</span></div>` : ''}
+                ${it.municipio ? `<div class="meta-row"><span class="meta-label">Município</span><span class="meta-value">${escapeHtml(it.municipio)}</span></div>` : ''}
+                ${it.modelo ? `<div class="meta-row"><span class="meta-label">Modelo</span><span class="meta-value">${escapeHtml(it.modelo)}</span></div>` : ''}
+                ${it.deixei ? `<div class="meta-row"><span class="meta-label">Onde foi deixado</span><span class="meta-value">${escapeHtml(it.deixei)}</span></div>` : ''}
+                ${it.found_date_approx ? `<div class="meta-row"><span class="meta-label">Data (aprox.)</span><span class="meta-value">${escapeHtml(it.found_date_approx)}</span></div>` : ''}
+                ${it.partner_name ? `<div class="meta-row"><span class="meta-label">Posto</span><span class="meta-value">${escapeHtml(it.partner_name)}</span></div>` : ''}
+                <div class="meta-row"><span class="meta-label">Código</span><span class="meta-value"><code>${escapeHtml(it.public_code || '')}</code></span></div>
               </div>
               ${contactLineHtml(it)}
               ${it.challenge_required && it.challenge_available ? `
@@ -833,8 +833,9 @@ const AchadosPublic = {
             <div style="font-size:0.9rem;line-height:1.5;">
               <div><strong>Código:</strong> <code>${escapeHtml(item.public_code || it.public_code)}</code></div>
               <div><strong>Estado:</strong> ${escapeHtml(item.status || '')}</div>
-              <div><strong>Local:</strong> ${escapeHtml([item.zone, item.municipio].filter(Boolean).join(', '))}</div>
-              ${item.deixei ? `<div><strong>Onde está:</strong> ${escapeHtml(item.deixei)}</div>` : ''}
+              ${item.zone ? `<div><strong>Onde foi encontrado:</strong> ${escapeHtml(item.zone)}</div>` : ''}
+              ${item.municipio ? `<div><strong>Município:</strong> ${escapeHtml(item.municipio)}</div>` : ''}
+              ${item.deixei ? `<div><strong>Onde foi deixado:</strong> ${escapeHtml(item.deixei)}</div>` : ''}
               ${item.partner_name ? `<div><strong>Posto:</strong> ${escapeHtml(item.partner_name)}</div>` : ''}
             </div>
             <p style="font-size:0.85rem;color:var(--color-gray-600);margin-top:0.75rem;">

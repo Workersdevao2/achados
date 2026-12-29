@@ -24,8 +24,8 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Keyword search typo tolerance; BI photo hint; admin item cards show labeled **Onde encontrou** / Município / Posto / Modelo |
-| **Deploy** | **Worker + static must be redeployed** (search + admin labels + modelo in list_items). Schema auth: still use `--command` for additive DDL on existing D1. |
+| **Last major features** | Labeled location fields everywhere (passive PT: Onde foi encontrado / Onde foi deixado); stacked meta rows on public cards |
+| **Deploy** | **Worker + static must be redeployed** (search typo + labels + stacked meta + modelo in list_items). Schema auth: still use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
 
@@ -104,6 +104,8 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-29 | **Location labels + stacked meta (everywhere)** | `js/public.js`, `js/admin.js`, `js/partner.js`, `css/styles.css` | Passive PT: **Onde foi encontrado** / **Onde foi deixado**; label-above-value rows; challenge success panel aligned. **Needs static deploy.** |
+| 2026-12-29 | **Public search cards: labeled meta fields** | `js/public.js` | Superseded by stacked + passive labels pass. |
 | 2026-12-29 | **Admin item card: labeled location fields** | `js/admin.js`, `worker/src/index.js` | Subtitle = public_code only. Labeled rows: Onde encontrou (zone), Município, Posto, Modelo (if any), Onde deixou. Admin list_items selects `modelo`. **Needs Worker + static deploy.** |
 | 2026-12-29 | **Public search: light typo tolerance** | `worker/src/index.js` | Tokenize `q` (AND tokens ≥3); alias groups (indentidade↔identidade, etc.); category shortcuts for BI/docs; public codes kept whole. **Needs Worker deploy.** |
 | 2026-12-29 | **BI photo hint on register form** | `js/public.js` | `COPY.bi.photoHint`: fill frame with whole document (not face-only zoom). Staff still see original. **Needs static deploy.** |

@@ -448,8 +448,33 @@ textarea.form-control {
   font-size: 0.85rem;
   color: var(--color-gray-500);
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.item-card .meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.35;
+}
+
+.item-card .meta-row .meta-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  color: var(--color-gray-500);
+}
+
+.item-card .meta-row .meta-value {
+  font-size: 0.88rem;
+  color: var(--color-gray-800);
+  word-break: break-word;
+}
+
+.item-card .meta-row .meta-value code {
+  font-size: 0.85rem;
 }
 
 .item-card h3 {
@@ -1406,6 +1431,26 @@ body.is-standalone .js-install-cta {
 .admin-nav-icon .icon-svg {
   width: 1.2rem;
   height: 1.2rem;
+}
+
+.admin-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  margin-top: 0.25rem;
+  line-height: 1.35;
+}
+
+.admin-meta-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-gray-500);
+}
+
+.admin-meta-value {
+  font-size: 0.85rem;
+  color: var(--color-gray-800);
+  word-break: break-word;
 }
 
 .meta-with-icon {

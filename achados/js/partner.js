@@ -300,7 +300,9 @@ const PartnerApp = {
             <div>
               <strong>${escapeHtml(it.description_public || it.category)}</strong> ${priority}
               <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
-                Código: <code>${escapeHtml(it.public_code)}</code> · ${escapeHtml(it.zone || '')}, ${escapeHtml(it.municipio || '')}
+                <div class="admin-meta-row"><span class="admin-meta-label">Código</span><span class="admin-meta-value"><code>${escapeHtml(it.public_code)}</code></span></div>
+                ${it.zone ? `<div class="admin-meta-row"><span class="admin-meta-label">Onde foi encontrado</span><span class="admin-meta-value">${escapeHtml(it.zone)}</span></div>` : ''}
+                ${it.municipio ? `<div class="admin-meta-row"><span class="admin-meta-label">Município</span><span class="admin-meta-value">${escapeHtml(it.municipio)}</span></div>` : ''}
               </div>
               ${peopleInfo}
               <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">

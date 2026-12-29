@@ -1138,19 +1138,19 @@ function adminContactBlock(it) {
       ${wa ? ` · <a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`);
   }
   if (it.zone) {
-    rows.push(`<div style="color:var(--color-gray-500);">Onde encontrou: ${escapeHtml(it.zone)}</div>`);
+    rows.push(`<div class="admin-meta-row"><span class="admin-meta-label">Onde foi encontrado</span><span class="admin-meta-value">${escapeHtml(it.zone)}</span></div>`);
   }
   if (it.municipio) {
-    rows.push(`<div style="color:var(--color-gray-500);">Município: ${escapeHtml(it.municipio)}</div>`);
+    rows.push(`<div class="admin-meta-row"><span class="admin-meta-label">Município</span><span class="admin-meta-value">${escapeHtml(it.municipio)}</span></div>`);
   }
   if (it.partner_name) {
-    rows.push(`<div style="color:var(--color-gray-500);">Posto: ${escapeHtml(it.partner_name)}</div>`);
+    rows.push(`<div class="admin-meta-row"><span class="admin-meta-label">Posto</span><span class="admin-meta-value">${escapeHtml(it.partner_name)}</span></div>`);
   }
   if (it.modelo) {
-    rows.push(`<div style="color:var(--color-gray-500);">Modelo: ${escapeHtml(it.modelo)}</div>`);
+    rows.push(`<div class="admin-meta-row"><span class="admin-meta-label">Modelo</span><span class="admin-meta-value">${escapeHtml(it.modelo)}</span></div>`);
   }
   if (it.deixei) {
-    rows.push(`<div style="color:var(--color-gray-500);">Onde deixou: ${escapeHtml(it.deixei)}</div>`);
+    rows.push(`<div class="admin-meta-row"><span class="admin-meta-label">Onde foi deixado</span><span class="admin-meta-value">${escapeHtml(it.deixei)}</span></div>`);
   }
   const qs = Array.isArray(it.validation_questions) ? it.validation_questions : [];
   if (qs.length) {
