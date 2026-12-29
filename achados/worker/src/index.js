@@ -1175,7 +1175,7 @@ async function handlePartnerRegister(request, env) {
       ) VALUES (
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
-        'active', NULL, datetime('now'), datetime('now'), datetime('now')
+        'pending', NULL, datetime('now'), datetime('now'), datetime('now')
       )
     `).bind(
       id, name, type || null, address, municipio, provincia,
@@ -1189,21 +1189,11 @@ async function handlePartnerRegister(request, env) {
     return error('Não foi possível registar. Tente novamente.', 500);
   }
 
-  // Auto session so they can enter immediately
-  const sessionId = crypto.randomUUID();
-  try {
-    await env.DB.prepare(
-      `INSERT INTO partner_sessions (session_id, partner_id) VALUES (?, ?)`
-    ).bind(sessionId, id).run();
-  } catch (e) {
-    console.error('partner session create failed', e);
-  }
-
+  // No session until admin approves (status stays pending)
   return json({
     ok: true,
-    message: 'Posto registado. Já pode entrar na área de parceiro.',
-    session: sessionId,
-    partner: { id, name, type: type || null, municipio, address, status: 'active', username, email }
+    message: 'Pedido enviado. Aguarde a aprovação da Achados AO no painel admin. Depois poderá entrar com o seu username e palavra-passe.',
+    partner: { id, name, type: type || null, municipio, address, status: 'pending', username, email }
   });
 }
 
@@ -1240,7 +1230,11 @@ async function handlePartner(request, env) {
     `).bind(idLower, idLower).first();
 
     if (!row || !row.password_hash) return error('Credenciais inválidas.', 401);
+    if (row.status === 'pending') {
+      return error('Conta à espera de aprovação da Achados AO. Tente mais tarde.', 403);
+    }
     if (row.status === 'suspended') return error('Posto suspenso. Contacte a Achados AO.', 403);
+    if (row.status !== 'active') return error('Posto não activo. Contacte a Achados AO.', 403);
     const okPw = await verifyPassword(pw, row.password_hash);
     if (!okPw) return error('Credenciais inválidas.', 401);
 
@@ -1268,7 +1262,11 @@ async function handlePartner(request, env) {
   if (!session) return error('Sessão em falta', 401);
   const partnerRow = await getPartnerBySession(env, session);
   if (!partnerRow) return error('Sessão inválida ou expirada', 401);
+  if (partnerRow.status === 'pending') {
+    return error('Conta à espera de aprovação da Achados AO.', 403);
+  }
   if (partnerRow.status === 'suspended') return error('Posto suspenso.', 403);
+  if (partnerRow.status !== 'active') return error('Posto não activo.', 403);
 
   const partner = {
     id: partnerRow.id,

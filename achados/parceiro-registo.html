@@ -31,7 +31,7 @@
     <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Registar o meu posto</h1>
     <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
       Qualquer local público (loja, Multicaixa, igreja, esquadra, escola, etc.) pode registar-se.
-      Após o registo pode entrar de imediato na área de parceiro.
+      Após o registo o pedido fica pendente até a Achados AO aprovar no painel admin.
     </p>
 
     <div id="formContainer">
@@ -203,17 +203,15 @@
           if (!res.ok || data.ok === false) {
             throw new Error(data.error || 'Não foi possível registar.');
           }
-          if (data.session) {
-            sessionStorage.setItem('achados_partner_session', data.session);
-            if (data.partner && data.partner.name) {
-              sessionStorage.setItem('achados_partner_name', data.partner.name);
-            }
-          }
+          // No auto-login: partner must wait for admin approval
+          const waitMsg = data.message ||
+            'Pedido enviado. Aguarde a aprovação da Achados AO. Depois poderá entrar com o seu username e palavra-passe.';
           container.innerHTML =
             '<div class="form-card" style="text-align:center;">' +
-            '<div class="alert alert-success" style="margin-bottom:1rem;">Posto registado com sucesso.</div>' +
-            '<p style="margin-bottom:1rem;">Já pode entrar na área de parceiro.</p>' +
-            '<a href="partner.html" class="btn btn-primary">Ir para a área parceiro</a>' +
+            '<div class="alert alert-success" style="margin-bottom:1rem;">Pedido registado.</div>' +
+            '<p style="margin-bottom:1rem;">' + escapeHtml(waitMsg) + '</p>' +
+            '<a href="partner.html" class="btn btn-secondary">Ir para o login (após aprovação)</a> ' +
+            '<a href="index.html" class="btn btn-primary">Voltar ao início</a>' +
             '</div>';
         } catch (err) {
           msg.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message || 'Erro de rede.') + '</div>';

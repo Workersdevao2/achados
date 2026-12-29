@@ -15,7 +15,7 @@ API: `https://achados-api.dioboss15.workers.dev` · Ver `HANDOFF.md` para ops, c
   - Painel: Perfil · Meus itens · Minhas reclamações · Recompensas
   - Sessão em D1 (`user_sessions`); password com PBKDF2-SHA256 (mín. 6 caracteres)
 - **Área de parceiros** — login com **username ou email + palavra-passe** (já **não** usa token)
-  - Registo em `parceiro-registo.html` → status `active` de imediato; pode entrar já
+  - Registo em `parceiro-registo.html` → status `pending` até aprovação no painel admin
   - Campos do posto + email, username, palavra-passe; tipo opcional
   - No painel: Objectos, Reclamações, **Alterar palavra-passe**
   - Sessão em D1 (`partner_sessions`)
@@ -57,7 +57,7 @@ API: `https://achados-api.dioboss15.workers.dev` · Ver `HANDOFF.md` para ops, c
 
 - Login: **username ou email** + palavra-passe; toggle mostrar/ocultar.
 - Username: 3–20 caracteres, `[a-zA-Z0-9._]`, único (utilizadores e parceiros).
-- Parceiro após registo: **activo de imediato** (sem token).
+- Parceiro após registo: **pending** até o admin aprovar (depois login com username/email + palavra-passe).
 - Admin pode **activar** postos e **definir palavra-passe** de parceiro (sem emitir token).
 
 ## Upload de fotos
@@ -84,7 +84,7 @@ API: `https://achados-api.dioboss15.workers.dev` · Ver `HANDOFF.md` para ops, c
 | POST | `/items/challenge` | Desafio de titularidade → claim |
 | POST | `/claim` | Pedido de devolução |
 | POST | `/partner/data` | Login parceiro (`action: login`) + acções com `session` |
-| POST | `/partner/register` | Registo de posto + credenciais (activo de imediato) |
+| POST | `/partner/register` | Registo de posto + credenciais (fica `pending` até aprovação admin) |
 | POST | `/admin/data` | Painel admin |
 | POST | `/cloudinary/sign` | Assinatura de upload |
 | POST | `/donation-intent` | Intenção de apoio |

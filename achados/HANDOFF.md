@@ -20,17 +20,17 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 | Item | State |
 |------|--------|
-| **Phase** | Auth live + public search typo tolerance + BI photo UX hint + Modelo only for telemoveis |
+| **Phase** | Auth live + partner register requires admin approval + Modelo only for telemoveis |
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Modelo field shown only for category `telemoveis` (register + search filter); labeled location fields; stacked meta |
-| **Deploy** | **Static must be redeployed** (`js/public.js`). Worker deploy still needed for earlier search-typo + admin modelo list. Schema auth: still use `--command` for additive DDL on existing D1. |
+| **Last major features** | Partner self-register → `pending` (no session) until admin Aprovar; Modelo only for `telemoveis` |
+| **Deploy** | **Worker + static must be redeployed** (approval gate + earlier search-typo/modelo). Schema auth: still use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
 
 - **Users:** `users` + `user_sessions`. Pages: `entrar.html`, `criar-conta.html`, `recuperar.html`, `conta.html`, `js/user.js`.
-- **Partners:** `partners.username`, `email`, `password_hash` + `partner_sessions`. Login on `partner.html`; register on `parceiro-registo.html` → **status `active` immediately** (no pending token flow).
+- **Partners:** `partners.username`, `email`, `password_hash` + `partner_sessions`. Login on `partner.html`; register on `parceiro-registo.html` → **status `pending`** until admin Aprovar (no auto session). Login blocked while pending/suspended.
 - **Password:** PBKDF2-SHA256 (`pbkdf2:<salt_hex>:<hash_hex>`), min length **6**. Username: `^[a-zA-Z0-9._]{3,20}$`, unique across users and partners.
 - **Forgot password:** `POST /auth/forgot-password` → `password_reset_requests` (manual handling). Shared UI for user + partner.
 - **User panel:** left sidebar — Perfil, Meus itens, Minhas reclamações, Recompensas.
@@ -104,6 +104,7 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-29 | **Partner register requires admin approval** | `worker/src/index.js`, `parceiro-registo.html` | Register → `pending`, no session; login/session reject pending; success copy awaits approval. Admin Aprovar/Rejeitar already existed. **Needs Worker + static deploy.** |
 | 2026-12-29 | **Modelo field only for telemoveis** | `js/public.js` | `MODELO_CATEGORIES = ['telemoveis']`. Register (`#objectOnlyFields`) and search filter both hide unless category is telemoveis; value cleared on hide. **Needs static deploy.** |
 | 2026-12-29 | **Location labels + stacked meta (everywhere)** | `js/public.js`, `js/admin.js`, `js/partner.js`, `css/styles.css` | Passive PT: **Onde foi encontrado** / **Onde foi deixado**; label-above-value rows; challenge success panel aligned. **Needs static deploy.** |
 | 2026-12-29 | **Public search cards: labeled meta fields** | `js/public.js` | Superseded by stacked + passive labels pass. |
