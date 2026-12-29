@@ -275,8 +275,6 @@ const AdminApp = {
                 <strong>${escapeHtml(it.description_public || it.category)}</strong>${priority}
                 <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
                   <code>${escapeHtml(it.public_code)}</code>
-                  · ${escapeHtml(it.zone || '')}, ${escapeHtml(it.municipio || '')}
-                  · ${escapeHtml(it.partner_name || '-')}
                 </div>
                 ${peopleInfo}
                 ${biInfo}
@@ -1138,6 +1136,18 @@ function adminContactBlock(it) {
     const wa = whatsappHref(it.holder_contact);
     rows.push(`<div>Guarda (local): <strong>${escapeHtml(it.holder_contact)}</strong>${adminCopyBtn(it.holder_contact)}
       ${wa ? ` · <a href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`);
+  }
+  if (it.zone) {
+    rows.push(`<div style="color:var(--color-gray-500);">Onde encontrou: ${escapeHtml(it.zone)}</div>`);
+  }
+  if (it.municipio) {
+    rows.push(`<div style="color:var(--color-gray-500);">Município: ${escapeHtml(it.municipio)}</div>`);
+  }
+  if (it.partner_name) {
+    rows.push(`<div style="color:var(--color-gray-500);">Posto: ${escapeHtml(it.partner_name)}</div>`);
+  }
+  if (it.modelo) {
+    rows.push(`<div style="color:var(--color-gray-500);">Modelo: ${escapeHtml(it.modelo)}</div>`);
   }
   if (it.deixei) {
     rows.push(`<div style="color:var(--color-gray-500);">Onde deixou: ${escapeHtml(it.deixei)}</div>`);

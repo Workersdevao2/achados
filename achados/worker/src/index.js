@@ -1730,7 +1730,7 @@ async function handleAdmin(request, env) {
     const publicCode = normalizePublicCode(data?.public_code);
     let sql = `
       SELECT i.id, i.public_code, i.category, i.description_public, i.zone, i.municipio,
-             i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
+             i.modelo, i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
              i.photo_urls_json, i.hold_until, i.private_data_json,
              i.finder_contact, i.finder_whatsapp, i.holder_contact, i.deixei,
              i.validation_questions_json, p.name AS partner_name

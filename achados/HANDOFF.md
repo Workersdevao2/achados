@@ -24,8 +24,8 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Keyword search: token AND + common PT typo aliases + category shortcuts; BI register photo hint (fill frame with whole document) |
-| **Deploy** | **Worker must be redeployed** for search changes. Static `js/public.js` must be redeployed for photo hint. Schema auth: still use `--command` for additive DDL on existing D1. |
+| **Last major features** | Keyword search typo tolerance; BI photo hint; admin item cards show labeled **Onde encontrou** / Município / Posto / Modelo |
+| **Deploy** | **Worker + static must be redeployed** (search + admin labels + modelo in list_items). Schema auth: still use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
 
@@ -104,6 +104,7 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-29 | **Admin item card: labeled location fields** | `js/admin.js`, `worker/src/index.js` | Subtitle = public_code only. Labeled rows: Onde encontrou (zone), Município, Posto, Modelo (if any), Onde deixou. Admin list_items selects `modelo`. **Needs Worker + static deploy.** |
 | 2026-12-29 | **Public search: light typo tolerance** | `worker/src/index.js` | Tokenize `q` (AND tokens ≥3); alias groups (indentidade↔identidade, etc.); category shortcuts for BI/docs; public codes kept whole. **Needs Worker deploy.** |
 | 2026-12-29 | **BI photo hint on register form** | `js/public.js` | `COPY.bi.photoHint`: fill frame with whole document (not face-only zoom). Staff still see original. **Needs static deploy.** |
 | 2026-12-27 | **Header: compact single back-link nav** | `css/styles.css`, `parceiro-registo.html`, `partner.html`, `entrar.html`, `criar-conta.html`, `recuperar.html`, `admin.html` | Owner: tall white bar hid text; `.main-nav--inline` keeps link top-right same row as logo (no mobile dropdown strip) |
