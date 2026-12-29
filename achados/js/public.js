@@ -8,6 +8,9 @@ const API_BASE = window.ACHADOS_API_BASE || 'https://achados-api.dioboss15.worke
 /** Categories with masked name/number + ownership challenge (matches Worker) */
 const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
 
+/** Categories that show the Modelo field (register + search filter) */
+const MODELO_CATEGORIES = ['telemoveis'];
+
 /** Per-category labels for registration + challenge UI */
 const DOC_LABELS = {
   bi: {
@@ -314,7 +317,14 @@ const AchadosPublic = {
 
       if (peopleBlock) peopleBlock.style.display = isPeople ? 'block' : 'none';
       if (biBlock) biBlock.style.display = isDoc ? 'block' : 'none';
-      if (objectOnly) objectOnly.style.display = isPeople ? 'none' : 'block';
+      const showModelo = MODELO_CATEGORIES.includes(catSelect.value);
+      if (objectOnly) {
+        objectOnly.style.display = showModelo ? 'block' : 'none';
+        if (!showModelo) {
+          const modeloInp = document.getElementById('modelo');
+          if (modeloInp) modeloInp.value = '';
+        }
+      }
 
       if (pageTitle) pageTitle.textContent = labels ? labels.title : c.title;
       if (pageIntro) pageIntro.textContent = labels ? labels.intro : c.intro;
@@ -586,13 +596,27 @@ const AchadosPublic = {
       catSelect.appendChild(opt);
     });
 
+    const modeloInput = document.getElementById('modelo');
+    const modeloGroup = modeloInput ? modeloInput.closest('.form-group') : null;
+
+    const toggleModeloFilter = () => {
+      const show = MODELO_CATEGORIES.includes(catSelect.value);
+      if (modeloGroup) modeloGroup.style.display = show ? '' : 'none';
+      if (!show && modeloInput) modeloInput.value = '';
+    };
+    catSelect.addEventListener('change', toggleModeloFilter);
+
     // Pre-fill from URL
     const params = new URLSearchParams(window.location.search);
     if (params.get('q')) document.getElementById('q').value = params.get('q');
     if (params.get('category')) document.getElementById('category').value = params.get('category');
     if (params.get('municipio')) document.getElementById('municipio').value = params.get('municipio');
     if (params.get('descricao')) document.getElementById('descricao').value = params.get('descricao');
-    if (params.get('modelo')) document.getElementById('modelo').value = params.get('modelo');
+    // Only keep modelo from URL when category is a modelo category
+    if (params.get('modelo') && MODELO_CATEGORIES.includes(catSelect.value)) {
+      modeloInput.value = params.get('modelo');
+    }
+    toggleModeloFilter();
 
     const form = document.getElementById('searchForm');
     form.addEventListener('submit', (e) => {
