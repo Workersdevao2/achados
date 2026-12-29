@@ -679,12 +679,13 @@ const AchadosPublic = {
                 </div>
               ` : ''}
               <div class="meta">
-                <span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.zone || '')}${it.municipio ? ', ' + escapeHtml(it.municipio) : ''}</span>
-                ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} ${escapeHtml(it.modelo)}</span>` : ''}
-                ${it.deixei ? `<span class="meta-with-icon">${uiIcon('pin')} ${escapeHtml(it.deixei)}</span>` : ''}
-                <span class="meta-with-icon">${uiIcon('calendar')} ${escapeHtml(it.found_date_approx || '')}</span>
-                ${it.partner_name ? `<span class="meta-with-icon">${uiIcon('building')} ${escapeHtml(it.partner_name)}</span>` : ''}
-                <span class="meta-with-icon">${uiIcon('tag')} <code>${escapeHtml(it.public_code || '')}</code></span>
+                ${it.zone ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Onde encontrou:</strong> ${escapeHtml(it.zone)}</span>` : ''}
+                ${it.municipio ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Município:</strong> ${escapeHtml(it.municipio)}</span>` : ''}
+                ${it.modelo ? `<span class="meta-with-icon">${uiIcon('telemoveis')} <strong>Modelo:</strong> ${escapeHtml(it.modelo)}</span>` : ''}
+                ${it.deixei ? `<span class="meta-with-icon">${uiIcon('pin')} <strong>Onde deixou:</strong> ${escapeHtml(it.deixei)}</span>` : ''}
+                ${it.found_date_approx ? `<span class="meta-with-icon">${uiIcon('calendar')} <strong>Data (aprox.):</strong> ${escapeHtml(it.found_date_approx)}</span>` : ''}
+                ${it.partner_name ? `<span class="meta-with-icon">${uiIcon('building')} <strong>Posto:</strong> ${escapeHtml(it.partner_name)}</span>` : ''}
+                <span class="meta-with-icon">${uiIcon('tag')} <strong>Código:</strong> <code>${escapeHtml(it.public_code || '')}</code></span>
               </div>
               ${contactLineHtml(it)}
               ${it.challenge_required && it.challenge_available ? `
