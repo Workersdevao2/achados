@@ -117,6 +117,7 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-30 | **Fix: desktop logo collapsed by dense nav** | `css/styles.css` | `.logo-link` / `.logo-img` → `flex-shrink: 0`; logo-img `max-width: none` so global `img { max-width:100% }` doesn’t squash it when Área Agente added. **Needs static deploy.** |
 | 2026-12-30 | **Nav CTAs: Área Parceiro + Área Agente + Instalar on all public pages** | `index.html`, `pesquisar.html`, `encontrei.html`, `pontos.html`, `apoiar.html`, `sobre.html`, `recompensas.html`, `voluntariado.html` | Full parity: Instalar app · Entrar/Criar conta · Área Parceiro · Área Agente. Mobile drawer = same links. **Needs static deploy.** |
 | 2026-12-30 | **Fix: mobile hamburger on Voluntariado** | `voluntariado.html` | Button used empty `<span>`s; CSS only styles `.nav-toggle svg`. Replaced with same SVG as other public pages. Drawer JS already present. **Needs static deploy.** |
 | 2026-12-30 | **Nav: Voluntariado on all public pages** | `pesquisar.html`, `encontrei.html`, `pontos.html`, `apoiar.html`, `sobre.html`, `recompensas.html` | Link after “Pontos de entrega”, same order as `index.html` / `voluntariado.html`. Auth/inline navs untouched. **Needs static deploy.** |

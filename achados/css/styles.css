@@ -65,11 +65,14 @@ a:hover { text-decoration: underline; }
   gap: 0.5rem;
   text-decoration: none;
   color: inherit;
+  flex-shrink: 0;
 }
 
 .logo-img {
   height: 40px;
   width: auto;
+  flex-shrink: 0;
+  max-width: none; /* keep logo visible when nav is dense; overrides global img max-width */
 }
 
 /* Wordmark lives in the logo image - hide duplicate text site-wide */
