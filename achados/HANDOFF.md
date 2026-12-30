@@ -117,6 +117,8 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-30 | **Fix: mobile hamburger on Voluntariado** | `voluntariado.html` | Button used empty `<span>`s; CSS only styles `.nav-toggle svg`. Replaced with same SVG as other public pages. Drawer JS already present. **Needs static deploy.** |
+| 2026-12-30 | **Nav: Voluntariado on all public pages** | `pesquisar.html`, `encontrei.html`, `pontos.html`, `apoiar.html`, `sobre.html`, `recompensas.html` | Link after “Pontos de entrega”, same order as `index.html` / `voluntariado.html`. Auth/inline navs untouched. **Needs static deploy.** |
 | 2026-12-30 | **Agentes de Cidadania / VOLUNTARIADO** | `worker/schema.sql`, `worker/src/index.js`, `voluntariado.html`, `agente.html`, `js/agents.js`, `js/geo-angola.js`, `js/admin.js`, `admin.html`, `css/styles.css`, `index.html`, HANDOFF | Register → pending; admin approve/suspend/role/credential; login `agente.html`; public directory by 21 provinces + municípios; optional `user_id` link. **Needs D1 DDL + Worker + static deploy.** |
 | 2026-12-29 | **Partner register requires admin approval** | `worker/src/index.js`, `parceiro-registo.html` | Register → `pending`, no session; login/session reject pending; success copy awaits approval. Admin Aprovar/Rejeitar already existed. **Needs Worker + static deploy.** |
 | 2026-12-29 | **Modelo field only for telemoveis** | `js/public.js` | `MODELO_CATEGORIES = ['telemoveis']`. Register (`#objectOnlyFields`) and search filter both hide unless category is telemoveis; value cleared on hide. **Needs static deploy.** |
