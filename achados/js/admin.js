@@ -68,6 +68,7 @@ const AdminApp = {
     document.querySelectorAll('.admin-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
+    document.getElementById('agentStatusFilter')?.addEventListener('change', () => this.loadAgents());
 
     document.getElementById('modalCancel')?.addEventListener('click', () => this._closeModal(false));
     document.getElementById('modalConfirm')?.addEventListener('click', () => this._closeModal(true));
@@ -100,11 +101,14 @@ const AdminApp = {
     document.getElementById('tabItems').style.display = tab === 'items' ? 'block' : 'none';
     document.getElementById('tabClaims').style.display = tab === 'claims' ? 'block' : 'none';
     document.getElementById('tabPartners').style.display = tab === 'partners' ? 'block' : 'none';
+    const tabAgents = document.getElementById('tabAgents');
+    if (tabAgents) tabAgents.style.display = tab === 'agents' ? 'block' : 'none';
     const tabPoints = document.getElementById('tabPoints');
     if (tabPoints) tabPoints.style.display = tab === 'points' ? 'block' : 'none';
     const tabDonations = document.getElementById('tabDonations');
     if (tabDonations) tabDonations.style.display = tab === 'donations' ? 'block' : 'none';
     if (tab === 'partners') this.loadPartners();
+    if (tab === 'agents') this.loadAgents();
     if (tab === 'items') this.loadItems();
     if (tab === 'claims') this.loadClaims();
     if (tab === 'points') this.loadPoints();
@@ -126,7 +130,8 @@ const AdminApp = {
         items: data.items ?? 0,
         claims: data.claims ?? 0,
         partners: data.partners ?? 0,
-        donations: data.donations ?? 0
+        donations: data.donations ?? 0,
+        agents: data.agents ?? 0
       };
       Object.keys(map).forEach((key) => {
         const el = document.querySelector(`.nav-badge[data-badge="${key}"]`);
@@ -776,6 +781,184 @@ const AdminApp = {
     }
   },
 
+
+  async loadAgents() {
+    const list = document.getElementById('agentsList');
+    if (!list) return;
+    list.innerHTML = `<div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>`;
+    const status = document.getElementById('agentStatusFilter')?.value || '';
+    try {
+      const data = await this.api({
+        action: 'list_agents',
+        session: this.session,
+        data: status ? { status } : {}
+      });
+      const agents = data.agents || [];
+      if (!agents.length) {
+        list.innerHTML = `<div class="state-box"><p>Nenhum agente.</p></div>`;
+        return;
+      }
+      const roleLabels = {
+        nacional: 'Coordenador Nacional',
+        provincial: 'Coordenador Provincial',
+        municipal: 'Coordenador Municipal',
+        agente: 'Agente de Cidadania'
+      };
+      list.innerHTML = agents.map((a) => {
+        const statusBadge =
+          a.status === 'active' ? 'badge-recebido' :
+          a.status === 'pending' ? 'badge-validacao' : 'badge-encerrado';
+        const aid = escapeHtml(a.id);
+        const safeName = escapeHtml(a.full_name || '').replace(/'/g, '&#39;');
+        const isPending = a.status === 'pending';
+        const isActive = a.status === 'active';
+        return `
+        <div class="partner-item">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(a.full_name)}</strong>
+              <div style="font-size:0.85rem;color:var(--color-gray-500);margin-top:0.25rem;">
+                ${escapeHtml(roleLabels[a.role] || a.role)} · ${escapeHtml(a.municipio || '')}, ${escapeHtml(a.province || '')}
+                ${a.zona ? ' · ' + escapeHtml(a.zona) : ''}
+              </div>
+              <div style="font-size:0.85rem;margin-top:0.2rem;">
+                ${escapeHtml(a.phone || '')} · ${escapeHtml(a.email || '')}
+              </div>
+              <div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">
+                Login: <code>${escapeHtml(a.username || '')}</code>
+                ${a.credential_number ? ' · Cred. ' + escapeHtml(a.credential_number) : ''}
+                ${a.created_at ? ' · ' + escapeHtml(a.created_at) : ''}
+              </div>
+              ${a.motivation ? `<div style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.2rem;">Motivação: ${escapeHtml(a.motivation)}</div>` : ''}
+            </div>
+            <span class="badge ${statusBadge}">${escapeHtml(a.status)}</span>
+          </div>
+          <div class="actions" style="margin-top:0.6rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            ${isPending ? `
+              <button class="btn btn-success" type="button" onclick="AdminApp.approveAgent('${aid}', '${safeName}')">Aprovar</button>
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.rejectAgent('${aid}', '${safeName}')">Rejeitar</button>
+            ` : ''}
+            ${isActive ? `
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.suspendAgent('${aid}', '${safeName}')">Suspender</button>
+            ` : ''}
+            ${a.status === 'suspended' ? `
+              <button class="btn btn-success" type="button" onclick="AdminApp.approveAgent('${aid}', '${safeName}')">Reactivar</button>
+            ` : ''}
+            <button class="btn btn-secondary" type="button" onclick="AdminApp.setAgentRole('${aid}', '${safeName}', '${escapeHtml(a.role || 'agente')}')">Papel</button>
+            <button class="btn btn-secondary" type="button" onclick="AdminApp.setAgentCredential('${aid}', '${safeName}', '${escapeHtml(a.credential_number || '')}')">Credenciamento</button>
+            <button class="btn btn-secondary" type="button" onclick="AdminApp.setAgentPassword('${aid}', '${safeName}')">Palavra-passe</button>
+          </div>
+        </div>`;
+      }).join('');
+    } catch (err) {
+      list.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    }
+  },
+
+  async approveAgent(agentId, name) {
+    const confirmed = await this.showModal({
+      title: 'Aprovar agente',
+      body: `Activar “${name || agentId}”? Passará a poder entrar e aparecer no directório público.`,
+      confirmLabel: 'Aprovar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({ action: 'approve_agent', session: this.session, data: { agent_id: agentId } });
+      await this.showModal({ title: 'Agente activado', body: 'O agente pode entrar com username/email e palavra-passe.', confirmLabel: 'OK', showCancel: false });
+      this.loadAgents();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async rejectAgent(agentId, name) {
+    const confirmed = await this.showModal({
+      title: 'Rejeitar candidatura',
+      body: `Eliminar o pedido de “${name || agentId}”? Esta acção não pode ser desfeita.`,
+      confirmLabel: 'Rejeitar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({ action: 'reject_agent', session: this.session, data: { agent_id: agentId } });
+      this.loadAgents();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async suspendAgent(agentId, name) {
+    const confirmed = await this.showModal({
+      title: 'Suspender agente',
+      body: `Suspender “${name || agentId}”? Deixa de poder entrar e sai do directório público.`,
+      confirmLabel: 'Suspender',
+      cancelLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    try {
+      await this.api({ action: 'suspend_agent', session: this.session, data: { agent_id: agentId } });
+      this.loadAgents();
+      this.loadCounts();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async setAgentRole(agentId, name, current) {
+    const role = window.prompt(
+      `Papel para “${name || agentId}”:\nnacional | provincial | municipal | agente`,
+      current || 'agente'
+    );
+    if (role == null) return;
+    const r = String(role).trim().toLowerCase();
+    if (!['nacional', 'provincial', 'municipal', 'agente'].includes(r)) {
+      await this.showModal({ title: 'Inválido', body: 'Use nacional, provincial, municipal ou agente.', confirmLabel: 'OK', showCancel: false });
+      return;
+    }
+    try {
+      await this.api({ action: 'set_agent_role', session: this.session, data: { agent_id: agentId, role: r } });
+      this.loadAgents();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async setAgentCredential(agentId, name, current) {
+    const cred = window.prompt(`Número de credenciamento para “${name || agentId}” (vazio para limpar):`, current || '');
+    if (cred == null) return;
+    try {
+      await this.api({
+        action: 'set_agent_credential',
+        session: this.session,
+        data: { agent_id: agentId, credential_number: String(cred).trim() }
+      });
+      this.loadAgents();
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
+
+  async setAgentPassword(agentId, name) {
+    const pw = window.prompt(`Nova palavra-passe para “${name || agentId}” (mín. 6):`);
+    if (pw == null) return;
+    if (String(pw).length < 6) {
+      await this.showModal({ title: 'Inválido', body: 'Mínimo 6 caracteres.', confirmLabel: 'OK', showCancel: false });
+      return;
+    }
+    try {
+      await this.api({
+        action: 'set_agent_password',
+        session: this.session,
+        data: { agent_id: agentId, new_password: pw }
+      });
+      await this.showModal({ title: 'Actualizado', body: 'Palavra-passe definida.', confirmLabel: 'OK', showCancel: false });
+    } catch (err) {
+      await this.showModal({ title: 'Erro', body: err.message || 'Falha.', confirmLabel: 'OK', showCancel: false });
+    }
+  },
   async deletePartner(partnerId, partnerName) {
     const confirmed = await this.showModal({
       title: 'Eliminar parceiro',

@@ -239,3 +239,45 @@ ALTER TABLE items ADD COLUMN user_id TEXT;
 ALTER TABLE claims ADD COLUMN user_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id);
 CREATE INDEX IF NOT EXISTS idx_claims_user ON claims(user_id);
+
+-- ============================================================
+-- Agentes de Cidadania (Voluntariado)
+-- Additive; run with --command on existing remote D1 if needed.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  province TEXT NOT NULL,
+  municipio TEXT NOT NULL,
+  zona TEXT,
+  role TEXT NOT NULL DEFAULT 'agente',  -- nacional | provincial | municipal | agente
+  credential_number TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | active | suspended
+  user_id TEXT,
+  photo_url TEXT,
+  motivation TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  approved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
+CREATE INDEX IF NOT EXISTS idx_agents_province ON agents(province);
+CREATE INDEX IF NOT EXISTS idx_agents_municipio ON agents(municipio);
+CREATE INDEX IF NOT EXISTS idx_agents_username ON agents(username);
+CREATE INDEX IF NOT EXISTS idx_agents_email ON agents(email);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_credential ON agents(credential_number) WHERE credential_number IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS agent_sessions (
+  session_id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (agent_id) REFERENCES agents(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_sessions_agent ON agent_sessions(agent_id);

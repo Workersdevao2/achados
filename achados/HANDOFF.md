@@ -16,16 +16,16 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 ---
 
-## Current status (2026-12-29)
+## Current status (2026-12-30)
 
 | Item | State |
 |------|--------|
-| **Phase** | Auth live + partner register requires admin approval + Modelo only for telemoveis |
+| **Phase** | Auth live + **Agentes de Cidadania (Voluntariado)** + partner approval gate |
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | Partner self-register → `pending` (no session) until admin Aprovar; Modelo only for `telemoveis` |
-| **Deploy** | **Worker + static must be redeployed** (approval gate + earlier search-typo/modelo). Schema auth: still use `--command` for additive DDL on existing D1. |
+| **Last major features** | VOLUNTARIADO page + agent accounts (pending→approve→login) + public directory by province/município + admin Agentes tab |
+| **Deploy** | **Worker + static + D1 agents tables must be applied/redeployed**. Use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
 
@@ -84,6 +84,19 @@ Redeploy static (Pages): all HTML + `js/user.js` + updated `partner.js` / `publi
 npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','user_sessions','partner_sessions','password_reset_requests');"
 ```
 
+
+### Deploy agents (D1) — additive
+
+```bash
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, full_name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE, phone TEXT NOT NULL, password_hash TEXT NOT NULL, province TEXT NOT NULL, municipio TEXT NOT NULL, zona TEXT, role TEXT NOT NULL DEFAULT 'agente', credential_number TEXT, status TEXT NOT NULL DEFAULT 'pending', user_id TEXT, photo_url TEXT, motivation TEXT, created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')), approved_at TEXT);"
+npx wrangler d1 execute achados-db --remote --command="CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);"
+npx wrangler d1 execute achados-db --remote --command="CREATE INDEX IF NOT EXISTS idx_agents_province ON agents(province);"
+npx wrangler d1 execute achados-db --remote --command="CREATE TABLE IF NOT EXISTS agent_sessions (session_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')));"
+npx wrangler d1 execute achados-db --remote --command="CREATE INDEX IF NOT EXISTS idx_agent_sessions_agent ON agent_sessions(agent_id);"
+```
+
+Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `agente.html`, `js/agents.js`, `js/geo-angola.js`).
+
 ### Smoke tests
 
 1. `criar-conta.html` → account → `conta.html` (perfil / tabs).
@@ -94,7 +107,7 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 ### Immediate next action for a new AI
 
-1. Confirm remote D1 has auth tables/columns; Worker + static redeployed.
+1. Confirm remote D1 has auth + **agents** tables; Worker + static redeployed (Voluntariado).
 2. Do not reintroduce partner tokens.
 3. Always: clarify → plan minimal diffs → wait for approval → implement → **update this HANDOFF in the same session**.
 
@@ -104,6 +117,7 @@ npx wrangler d1 execute achados-db --remote --command="SELECT name FROM sqlite_m
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-30 | **Agentes de Cidadania / VOLUNTARIADO** | `worker/schema.sql`, `worker/src/index.js`, `voluntariado.html`, `agente.html`, `js/agents.js`, `js/geo-angola.js`, `js/admin.js`, `admin.html`, `css/styles.css`, `index.html`, HANDOFF | Register → pending; admin approve/suspend/role/credential; login `agente.html`; public directory by 21 provinces + municípios; optional `user_id` link. **Needs D1 DDL + Worker + static deploy.** |
 | 2026-12-29 | **Partner register requires admin approval** | `worker/src/index.js`, `parceiro-registo.html` | Register → `pending`, no session; login/session reject pending; success copy awaits approval. Admin Aprovar/Rejeitar already existed. **Needs Worker + static deploy.** |
 | 2026-12-29 | **Modelo field only for telemoveis** | `js/public.js` | `MODELO_CATEGORIES = ['telemoveis']`. Register (`#objectOnlyFields`) and search filter both hide unless category is telemoveis; value cleared on hide. **Needs static deploy.** |
 | 2026-12-29 | **Location labels + stacked meta (everywhere)** | `js/public.js`, `js/admin.js`, `js/partner.js`, `css/styles.css` | Passive PT: **Onde foi encontrado** / **Onde foi deixado**; label-above-value rows; challenge success panel aligned. **Needs static deploy.** |

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voluntariado – Agentes de Cidadania · Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#C8102E" />
+  <meta name="description" content="Torna-te um Agente de Cidadania Achados AO. 21 províncias, uma missão." />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <button class="nav-toggle" aria-label="Menu" id="navToggle">
+        <span></span><span></span><span></span>
+      </button>
+      <nav class="main-nav" id="mainNav">
+        <a href="index.html">Início</a>
+        <a href="pesquisar.html">Pesquisar</a>
+        <a href="encontrei.html">Encontrei</a>
+        <a href="pontos.html">Pontos de entrega</a>
+        <a href="voluntariado.html" aria-current="page">Voluntariado</a>
+        <a href="apoiar.html">Apoiar</a>
+        <a href="sobre.html">Sobre</a>
+        <a href="recompensas.html">Recompensas</a>
+        <a href="entrar.html" class="btn btn-secondary" style="padding:0.45rem 1rem;font-size:0.85rem;">Entrar / Criar conta</a>
+        <a href="agente.html" class="btn btn-secondary" style="padding:0.45rem 1rem;font-size:0.85rem;">Área Agente</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero-block agent-hero">
+      <p class="agent-kicker">Agentes de Cidadania Achados AO</p>
+      <h1>Torna-te um Agente de Cidadania</h1>
+      <p class="agent-lead">
+        Junta-te à rede nacional de voluntários Achados AO e ajuda-nos a construir uma Angola mais solidária,
+        responsável e comprometida com a cidadania.
+      </p>
+      <p class="agent-slogan">21 províncias, uma missão. Devolver o que foi perdido e fortalecer a cidadania.</p>
+      <div class="agent-hero-actions">
+        <button type="button" class="btn btn-primary" id="btnShowRegister">Quero ser voluntário</button>
+        <a href="agente.html" class="btn btn-secondary">Já sou agente — entrar</a>
+      </div>
+    </section>
+
+    <section class="form-card" style="margin-bottom:1.5rem;">
+      <h2 style="font-size:1.1rem;margin-bottom:0.75rem;">Responsabilidades dos agentes</h2>
+      <ul class="agent-duties">
+        <li>Sensibilizar e formar a população</li>
+        <li>Registar bens e documentos encontrados</li>
+        <li>Apoiar o cadastramento de cidadãos e instituições</li>
+        <li>Divulgar a plataforma nas comunidades</li>
+        <li>Articular com instituições parceiras</li>
+        <li>Promover a devolução de bens aos legítimos proprietários</li>
+      </ul>
+      <p style="font-size:0.9rem;color:var(--color-gray-500);margin-top:0.75rem;">
+        Hierarquia: Coordenador Nacional · Coordenador Provincial · Coordenador Municipal · Agente de Cidadania.
+        Identificação oficial (colete, boné, passe com QR e número de credenciamento) após formação e aprovação.
+      </p>
+    </section>
+
+    <section id="registerSection" hidden>
+      <h2 style="font-size:1.25rem;font-weight:800;margin-bottom:0.5rem;">Candidatura a Agente de Cidadania</h2>
+      <p style="color:var(--color-gray-500);margin-bottom:1rem;font-size:0.95rem;">
+        O pedido fica <strong>pendente</strong> até a Achados AO aprovar. Só depois poderá entrar e aparecer no directório público.
+      </p>
+      <div id="registerMsg" class="alert" hidden></div>
+      <form class="form-card" id="agentRegisterForm" novalidate>
+        <input type="text" name="website" value="" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;" aria-hidden="true" />
+        <div class="form-group">
+          <label for="full_name">Nome completo *</label>
+          <input type="text" id="full_name" name="full_name" class="form-control" required maxlength="120" />
+        </div>
+        <div class="form-group">
+          <label for="username">Username *</label>
+          <input type="text" id="username" name="username" class="form-control" required maxlength="20" pattern="[a-zA-Z0-9._]{3,20}" autocomplete="username" />
+          <small style="color:var(--color-gray-500);">3–20 caracteres: letras, números, . ou _</small>
+        </div>
+        <div class="form-group">
+          <label for="email">Email *</label>
+          <input type="email" id="email" name="email" class="form-control" required maxlength="120" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="phone">Telefone / WhatsApp *</label>
+          <input type="tel" id="phone" name="phone" class="form-control" required maxlength="30" placeholder="+244 …" />
+        </div>
+        <div class="form-group">
+          <label for="agentProvince">Província *</label>
+          <select id="agentProvince" name="province" class="form-control" required></select>
+        </div>
+        <div class="form-group">
+          <label for="agentMunicipio">Município *</label>
+          <select id="agentMunicipio" name="municipio" class="form-control" required>
+            <option value="">Seleccione primeiro a província…</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="zona">Zona / bairro (opcional)</label>
+          <input type="text" id="zona" name="zona" class="form-control" maxlength="80" />
+        </div>
+        <div class="form-group">
+          <label for="motivation">Motivação (opcional)</label>
+          <textarea id="motivation" name="motivation" class="form-control" rows="3" maxlength="500" placeholder="Porque quer ser Agente de Cidadania?"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="password">Palavra-passe *</label>
+          <input type="password" id="password" name="password" class="form-control" required minlength="6" maxlength="100" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Enviar candidatura</button>
+      </form>
+    </section>
+
+    <section style="margin-top:2rem;">
+      <h2 style="font-size:1.25rem;font-weight:800;margin-bottom:0.5rem;">Rede nacional</h2>
+      <p style="color:var(--color-gray-500);margin-bottom:1rem;font-size:0.95rem;">
+        Agentes activos por província e município. Fotos oficiais com colete e boné serão actualizadas à medida que a rede cresce.
+      </p>
+      <div class="form-card" style="margin-bottom:1rem;display:flex;flex-wrap:wrap;gap:1rem;">
+        <div class="form-group" style="margin:0;min-width:180px;flex:1;">
+          <label for="dirProvince">Província</label>
+          <select id="dirProvince" class="form-control"></select>
+        </div>
+        <div class="form-group" style="margin:0;min-width:180px;flex:1;">
+          <label for="dirMunicipio">Município</label>
+          <select id="dirMunicipio" class="form-control">
+            <option value="">Todos os municípios</option>
+          </select>
+        </div>
+      </div>
+      <div id="directoryList">
+        <div class="state-box"><div class="spinner"></div><p>A carregar…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · <a href="sobre.html">Sobre</a> · <a href="agente.html">Área Agente</a></p>
+  </footer>
+
+  <script src="js/geo-angola.js"></script>
+  <script src="js/agents.js"></script>
+  <script src="js/pwa.js"></script>
+  <script>
+    document.getElementById('navToggle')?.addEventListener('click', () => {
+      document.getElementById('mainNav')?.classList.toggle('open');
+    });
+    AgentsApp.initVoluntariado();
+  </script>
+</body>
+</html>

@@ -80,6 +80,11 @@
             <span class="admin-nav-label">Parceiros</span>
             <span class="nav-badge" data-badge="partners" hidden></span>
           </button>
+          <button type="button" class="admin-nav-item" data-tab="agents" title="Agentes">
+            <span class="admin-nav-icon" aria-hidden="true" data-icon="partners"></span>
+            <span class="admin-nav-label">Agentes</span>
+            <span class="nav-badge" data-badge="agents" hidden></span>
+          </button>
           <button type="button" class="admin-nav-item" data-tab="points" title="Pontos">
             <span class="admin-nav-icon" aria-hidden="true" data-icon="star"></span>
             <span class="admin-nav-label">Pontos</span>
@@ -154,6 +159,21 @@
 
         <div id="tabPartners" style="display:none;">
           <div id="partnersList">
+            <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
+          </div>
+        </div>
+
+        <div id="tabAgents" style="display:none;">
+          <div class="form-group" style="max-width:220px;margin-bottom:1rem;">
+            <label for="agentStatusFilter">Filtrar estado</label>
+            <select id="agentStatusFilter" class="form-control">
+              <option value="">Todos</option>
+              <option value="pending">pending</option>
+              <option value="active">active</option>
+              <option value="suspended">suspended</option>
+            </select>
+          </div>
+          <div id="agentsList">
             <div class="state-box"><div class="spinner"></div><p>A carregar...</p></div>
           </div>
         </div>

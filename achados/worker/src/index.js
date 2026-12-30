@@ -2,7 +2,8 @@
  * Achados AO – Cloudflare Worker (Phase 1 + Claims + signed Cloudinary)
  * Routes: /catalog, /submit, /items/public, /items/challenge, /claim, /partner/data,
  *         /partner/register, /admin/data, /cloudinary/sign, /donation-intent, /points/lookup,
- *         /auth/register, /auth/login, /auth/logout, /auth/me, /auth/forgot-password, /auth/change-password
+ *         /auth/register, /auth/login, /auth/logout, /auth/me, /auth/forgot-password, /auth/change-password,
+ *         /agents/register, /agents/login, /agents/logout, /agents/me, /agents/public
  * Phase 3: children/people categories, private_data_json, 7-day hold, donation intent
  * Auth: users + partners login with username|email + password (sessions in D1). Tokens removed.
  * BI ownership challenge: masked public preview + POST /items/challenge (finder contact never public)
@@ -69,6 +70,9 @@ const AUTH_FORGOT_MAX = 5;
 const AUTH_FORGOT_WINDOW_HOURS = 24;
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,20}$/;
 const MIN_PASSWORD_LEN = 6;
+const AGENT_ROLES = ['nacional', 'provincial', 'municipal', 'agente'];
+const AGENT_REG_MAX = 5;
+const AGENT_REG_WINDOW_HOURS = 24;
 /** Categories that use masked public preview + ownership challenge */
 const CHALLENGE_CATEGORIES = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
 /** Photo-ID categories: public photos are face-crop only */
@@ -1163,6 +1167,10 @@ async function handlePartnerRegister(request, env) {
     `SELECT id FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
   ).bind(username, email).first();
   if (takenUser) return error('Username ou email já em uso.');
+  const takenAgent = await env.DB.prepare(
+    `SELECT id FROM agents WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenAgent) return error('Username ou email já em uso.');
 
   const id = generateId();
   const password_hash = await hashPassword(password);
@@ -2083,8 +2091,122 @@ async function handleAdmin(request, env) {
     return json({ ok: true, deleted: true });
   }
 
+
+  if (action === 'list_agents') {
+    const statusFilter = clip(data?.status, 20);
+    let sql = `
+      SELECT id, full_name, username, email, phone, province, municipio, zona,
+             role, credential_number, status, user_id, photo_url, motivation,
+             created_at, updated_at, approved_at
+      FROM agents`;
+    const binds = [];
+    if (statusFilter && ['pending', 'active', 'suspended'].includes(statusFilter)) {
+      sql += ` WHERE status = ?`;
+      binds.push(statusFilter);
+    }
+    sql += ` ORDER BY
+        CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+        created_at DESC
+      LIMIT 300`;
+    const stmt = env.DB.prepare(sql);
+    const { results } = binds.length ? await stmt.bind(...binds).all() : await stmt.all();
+    return json({ ok: true, agents: results || [] });
+  }
+
+  if (action === 'approve_agent') {
+    const agentId = data?.agent_id;
+    if (!agentId) return error('agent_id obrigatório');
+    const row = await env.DB.prepare(`SELECT id, status FROM agents WHERE id = ?`).bind(agentId).first();
+    if (!row) return error('Agente não encontrado', 404);
+    if (row.status !== 'pending' && row.status !== 'suspended') {
+      return error('Só é possível activar pedidos pending ou suspended.', 409);
+    }
+    await env.DB.prepare(`
+      UPDATE agents
+      SET status = 'active', approved_at = COALESCE(approved_at, datetime('now')), updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(agentId).run();
+    return json({ ok: true, agent_id: agentId, status: 'active' });
+  }
+
+  if (action === 'reject_agent') {
+    const agentId = data?.agent_id;
+    if (!agentId) return error('agent_id obrigatório');
+    const row = await env.DB.prepare(`SELECT id, status FROM agents WHERE id = ?`).bind(agentId).first();
+    if (!row) return error('Agente não encontrado', 404);
+    if (row.status !== 'pending') {
+      return error('Só é possível rejeitar pedidos em estado pending.', 409);
+    }
+    await env.DB.prepare(`DELETE FROM agent_sessions WHERE agent_id = ?`).bind(agentId).run();
+    await env.DB.prepare(`DELETE FROM agents WHERE id = ?`).bind(agentId).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  if (action === 'suspend_agent') {
+    const agentId = data?.agent_id;
+    if (!agentId) return error('agent_id obrigatório');
+    const row = await env.DB.prepare(`SELECT id FROM agents WHERE id = ?`).bind(agentId).first();
+    if (!row) return error('Agente não encontrado', 404);
+    await env.DB.prepare(`
+      UPDATE agents SET status = 'suspended', updated_at = datetime('now') WHERE id = ?
+    `).bind(agentId).run();
+    await env.DB.prepare(`DELETE FROM agent_sessions WHERE agent_id = ?`).bind(agentId).run();
+    return json({ ok: true, agent_id: agentId, status: 'suspended' });
+  }
+
+  if (action === 'set_agent_role') {
+    const agentId = data?.agent_id;
+    const role = clip(data?.role, 20);
+    if (!agentId || !AGENT_ROLES.includes(role)) {
+      return error('agent_id e role válidos obrigatórios (nacional|provincial|municipal|agente).');
+    }
+    await env.DB.prepare(`
+      UPDATE agents SET role = ?, updated_at = datetime('now') WHERE id = ?
+    `).bind(role, agentId).run();
+    return json({ ok: true, agent_id: agentId, role });
+  }
+
+  if (action === 'set_agent_credential') {
+    const agentId = data?.agent_id;
+    const credential = clip(data?.credential_number, 40) || null;
+    if (!agentId) return error('agent_id obrigatório');
+    if (credential) {
+      const taken = await env.DB.prepare(
+        `SELECT id FROM agents WHERE credential_number = ? AND id != ? LIMIT 1`
+      ).bind(credential, agentId).first();
+      if (taken) return error('Número de credenciamento já em uso.');
+    }
+    await env.DB.prepare(`
+      UPDATE agents SET credential_number = ?, updated_at = datetime('now') WHERE id = ?
+    `).bind(credential, agentId).run();
+    return json({ ok: true, agent_id: agentId, credential_number: credential });
+  }
+
+  if (action === 'set_agent_photo') {
+    const agentId = data?.agent_id;
+    const photo_url = clip(data?.photo_url, 500) || null;
+    if (!agentId) return error('agent_id obrigatório');
+    await env.DB.prepare(`
+      UPDATE agents SET photo_url = ?, updated_at = datetime('now') WHERE id = ?
+    `).bind(photo_url, agentId).run();
+    return json({ ok: true, agent_id: agentId, photo_url });
+  }
+
+  if (action === 'set_agent_password') {
+    const agentId = data?.agent_id;
+    const newPw = String(data?.new_password || '');
+    if (!agentId || newPw.length < MIN_PASSWORD_LEN) {
+      return error('agent_id e nova palavra-passe (mín. 6) obrigatórios.');
+    }
+    const password_hash = await hashPassword(newPw);
+    await env.DB.prepare(
+      `UPDATE agents SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(password_hash, agentId).run();
+    return json({ ok: true });
+  }
+
   if (action === 'counts') {
-    const [claimsRow, partnersRow, itemsRow, donationsRow] = await Promise.all([
+    const [claimsRow, partnersRow, itemsRow, donationsRow, agentsRow] = await Promise.all([
       env.DB.prepare(
         `SELECT COUNT(*) AS n FROM claims
          WHERE status IN ('pendente', 'em_analise') AND archived_at IS NULL`
@@ -2097,6 +2219,9 @@ async function handleAdmin(request, env) {
       ).first(),
       env.DB.prepare(
         `SELECT COUNT(*) AS n FROM donations_intent WHERE handled_at IS NULL`
+      ).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM agents WHERE status = 'pending'`
       ).first()
     ]);
     return json({
@@ -2104,7 +2229,8 @@ async function handleAdmin(request, env) {
       claims: claimsRow?.n ?? 0,
       partners: partnersRow?.n ?? 0,
       items: itemsRow?.n ?? 0,
-      donations: donationsRow?.n ?? 0
+      donations: donationsRow?.n ?? 0,
+      agents: agentsRow?.n ?? 0
     });
   }
 
@@ -2347,6 +2473,10 @@ async function handleUserRegister(request, env) {
     `SELECT id FROM partners WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
   ).bind(username, email).first();
   if (takenP) return error('Username ou email já em uso.');
+  const takenA = await env.DB.prepare(
+    `SELECT id FROM agents WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenA) return error('Username ou email já em uso.');
 
   const id = generateId();
   const password_hash = await hashPassword(password);
@@ -2564,6 +2694,226 @@ async function handleUserMyPoints(request, env) {
   return json({ ok: true, total, entries: results || [] });
 }
 
+
+// ---------- Agents (Agentes de Cidadania) ----------
+function publicAgent(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    username: row.username,
+    email: row.email,
+    phone: row.phone,
+    province: row.province,
+    municipio: row.municipio,
+    zona: row.zona || null,
+    role: row.role || 'agente',
+    credential_number: row.credential_number || null,
+    status: row.status,
+    photo_url: row.photo_url || null,
+    motivation: row.motivation || null,
+    created_at: row.created_at,
+    approved_at: row.approved_at || null
+  };
+}
+
+function publicAgentCard(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    province: row.province,
+    municipio: row.municipio,
+    zona: row.zona || null,
+    role: row.role || 'agente',
+    credential_number: row.credential_number || null,
+    photo_url: row.photo_url || null
+  };
+}
+
+async function getAgentBySession(env, sessionId) {
+  if (!sessionId) return null;
+  return env.DB.prepare(`
+    SELECT a.id, a.full_name, a.username, a.email, a.phone, a.province, a.municipio, a.zona,
+           a.role, a.credential_number, a.status, a.user_id, a.photo_url, a.motivation,
+           a.created_at, a.approved_at
+    FROM agent_sessions s
+    JOIN agents a ON a.id = s.agent_id
+    WHERE s.session_id = ?
+  `).bind(sessionId).first();
+}
+
+async function handleAgentRegister(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  if (body.website || body.company_url) return json({ ok: true });
+
+  const full_name = clip(body.full_name, 120);
+  const username = clip(body.username, 20).toLowerCase();
+  const email = normalizeEmail(body.email);
+  const phone = clip(body.phone, 30);
+  const province = clip(body.province || body.provincia, 80);
+  const municipio = clip(body.municipio, 80);
+  const zona = clip(body.zona, 80) || null;
+  const motivation = clip(body.motivation, 500) || null;
+  const password = String(body.password || '');
+  const user_id = clip(body.user_id, 40) || null;
+
+  if (!full_name || !username || !email || !phone || !province || !municipio || !password) {
+    return error('Preencha nome, username, email, telefone, província, município e palavra-passe.');
+  }
+  if (!validateUsername(username)) {
+    return error('Username inválido (3–20 caracteres: letras, números, . ou _).');
+  }
+  if (!isValidEmail(email)) return error('Email inválido.');
+  if (password.length < MIN_PASSWORD_LEN) {
+    return error(`A palavra-passe deve ter pelo menos ${MIN_PASSWORD_LEN} caracteres.`);
+  }
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    try {
+      const rl = await rateLimitCheck(env, `agent_reg:${ip}`, AGENT_REG_MAX, AGENT_REG_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiados registos deste endereço. Tente amanhã.', 429);
+    } catch (_) { /* ignore */ }
+  }
+
+  const takenU = await env.DB.prepare(
+    `SELECT id FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenU) return error('Username ou email já em uso.');
+  const takenP = await env.DB.prepare(
+    `SELECT id FROM partners WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenP) return error('Username ou email já em uso.');
+  const takenA = await env.DB.prepare(
+    `SELECT id FROM agents WHERE lower(username) = ? OR lower(email) = ? LIMIT 1`
+  ).bind(username, email).first();
+  if (takenA) return error('Username ou email já em uso.');
+
+  let linkedUserId = null;
+  if (user_id) {
+    const u = await env.DB.prepare(`SELECT id FROM users WHERE id = ?`).bind(user_id).first();
+    if (u) linkedUserId = u.id;
+  }
+
+  const id = generateId();
+  const password_hash = await hashPassword(password);
+  try {
+    await env.DB.prepare(`
+      INSERT INTO agents (
+        id, full_name, username, email, phone, password_hash,
+        province, municipio, zona, role, status, user_id, motivation,
+        created_at, updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, 'agente', 'pending', ?, ?,
+        datetime('now'), datetime('now')
+      )
+    `).bind(
+      id, full_name, username, email, phone, password_hash,
+      province, municipio, zona, linkedUserId, motivation
+    ).run();
+  } catch (e) {
+    console.error('agent register failed', e);
+    if (String(e.message || '').includes('UNIQUE')) return error('Username ou email já em uso.');
+    return error('Não foi possível registar. Tente novamente.', 500);
+  }
+
+  return json({
+    ok: true,
+    message: 'Pedido enviado. Aguarde a aprovação da Achados AO. Depois poderá entrar com o seu username e palavra-passe.',
+    agent: { id, full_name, username, email, province, municipio, status: 'pending' }
+  });
+}
+
+async function handleAgentLogin(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+
+  const idRaw = clip(body.identifier || body.username || body.email, 120);
+  const password = String(body.password || '');
+  if (!idRaw || !password) return error('Introduza username/email e palavra-passe.');
+
+  const ip = clientIp(request);
+  if (ip !== 'unknown') {
+    try {
+      const rl = await rateLimitCheck(env, `agent_login:${ip}`, AUTH_LOGIN_MAX, AUTH_LOGIN_WINDOW_HOURS);
+      if (rl.limited) return error('Demasiadas tentativas. Aguarde e tente de novo.', 429);
+    } catch (_) { /* ignore */ }
+  }
+
+  const idLower = idRaw.toLowerCase();
+  const row = await env.DB.prepare(`
+    SELECT id, full_name, username, email, phone, province, municipio, zona,
+           role, credential_number, status, user_id, photo_url, motivation,
+           password_hash, created_at, approved_at
+    FROM agents WHERE lower(username) = ? OR lower(email) = ? LIMIT 1
+  `).bind(idLower, idLower).first();
+
+  if (!row || !(await verifyPassword(password, row.password_hash))) {
+    return error('Credenciais inválidas.', 401);
+  }
+  if (row.status === 'pending') {
+    return error('A sua candidatura ainda está pendente de aprovação.', 403);
+  }
+  if (row.status === 'suspended') {
+    return error('Conta suspensa. Contacte a Achados AO.', 403);
+  }
+  if (row.status !== 'active') {
+    return error('Conta não activa.', 403);
+  }
+
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO agent_sessions (session_id, agent_id) VALUES (?, ?)`
+  ).bind(sessionId, row.id).run();
+
+  return json({ ok: true, session: sessionId, agent: publicAgent(row) });
+}
+
+async function handleAgentLogout(request, env) {
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const session = body.session;
+  if (session) {
+    await env.DB.prepare(`DELETE FROM agent_sessions WHERE session_id = ?`).bind(session).run();
+  }
+  return json({ ok: true });
+}
+
+async function handleAgentMe(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return error('JSON inválido'); }
+  const agent = await getAgentBySession(env, body.session);
+  if (!agent) return error('Sessão inválida.', 401);
+  if (agent.status !== 'active') return error('Conta não activa.', 403);
+  return json({ ok: true, agent: publicAgent(agent) });
+}
+
+async function handleAgentsPublic(url, env) {
+  const province = (url.searchParams.get('province') || url.searchParams.get('provincia') || '').trim();
+  const municipio = (url.searchParams.get('municipio') || '').trim();
+  let sql = `
+    SELECT id, full_name, province, municipio, zona, role, credential_number, photo_url
+    FROM agents
+    WHERE status = 'active'`;
+  const binds = [];
+  if (province) {
+    sql += ` AND lower(province) = lower(?)`;
+    binds.push(province);
+  }
+  if (municipio) {
+    sql += ` AND lower(municipio) = lower(?)`;
+    binds.push(municipio);
+  }
+  sql += ` ORDER BY province, municipio, full_name LIMIT 500`;
+  const stmt = env.DB.prepare(sql);
+  const { results } = binds.length ? await stmt.bind(...binds).all() : await stmt.all();
+  const agents = (results || []).map(publicAgentCard);
+  return json({ ok: true, agents, count: agents.length });
+}
+
 // ---------- Main ----------
 export default {
   async fetch(request, env, ctx) {
@@ -2649,6 +2999,22 @@ export default {
       }
       if (path === '/auth/my-points' && request.method === 'POST') {
         return await handleUserMyPoints(request, env);
+      }
+
+      if (path === '/agents/register' && request.method === 'POST') {
+        return await handleAgentRegister(request, env);
+      }
+      if (path === '/agents/login' && request.method === 'POST') {
+        return await handleAgentLogin(request, env);
+      }
+      if (path === '/agents/logout' && request.method === 'POST') {
+        return await handleAgentLogout(request, env);
+      }
+      if (path === '/agents/me' && request.method === 'POST') {
+        return await handleAgentMe(request, env);
+      }
+      if (path === '/agents/public' && request.method === 'GET') {
+        return await handleAgentsPublic(url, env);
       }
 
       return error('Not found', 404);

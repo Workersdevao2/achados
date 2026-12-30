@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Área Agente – Achados AO</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="assets/logo.jpeg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#C8102E" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo-link">
+        <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
+        <span class="logo-text">Achados <span>AO</span></span>
+      </a>
+      <nav class="main-nav main-nav--inline">
+        <a href="voluntariado.html">← Voluntariado</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div id="agentLoginView">
+      <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Entrar como Agente</h1>
+      <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
+        Só contas <strong>aprovadas</strong> pela Achados AO. Ainda não é agente?
+        <a href="voluntariado.html">Candidate-se aqui</a>.
+      </p>
+      <div id="loginMsg" class="alert" hidden></div>
+      <form class="form-card" id="agentLoginForm" novalidate>
+        <div class="form-group">
+          <label for="identifier">Username ou email</label>
+          <input type="text" id="identifier" name="identifier" class="form-control" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="password">Palavra-passe</label>
+          <input type="password" id="password" name="password" class="form-control" required minlength="6" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
+    </div>
+
+    <div id="agentPanelView" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;margin:0;">Área do Agente</h1>
+        <button type="button" class="btn btn-secondary" id="agentLogoutBtn">Sair</button>
+      </div>
+      <div id="agentProfile"></div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Achados AO · Agentes de Cidadania</p>
+  </footer>
+
+  <script src="js/geo-angola.js"></script>
+  <script src="js/agents.js"></script>
+  <script>
+    AgentsApp.initAgentePanel();
+  </script>
+</body>
+</html>
