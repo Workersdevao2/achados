@@ -44,8 +44,19 @@
   <main>
     <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Pontos de entrega</h1>
     <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
-      Locais parceiros onde pode entregar objectos encontrados ou levantar os seus. Enquanto não houver postos registados, deixe o objecto num local público adequado e registe o sítio em <a href="encontrei.html">Encontrei</a>.
+      Locais parceiros onde pode entregar objectos encontrados ou levantar os seus. Escolha a província e o município para ver os postos registados. Enquanto não houver postos, deixe o objecto num local público adequado e registe o sítio em <a href="encontrei.html">Encontrei</a>.
     </p>
+
+    <div id="partnersFilters" class="form-card" style="margin-bottom:1.25rem;padding:1rem 1.1rem;">
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="filterProvince">Província</label>
+        <select id="filterProvince" class="form-control"></select>
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label for="filterMunicipio">Município</label>
+        <select id="filterMunicipio" class="form-control"></select>
+      </div>
+    </div>
 
     <div id="partnersList">
       <div class="state-box">
@@ -61,6 +72,7 @@
   </footer>
 
   <script src="js/icons.js"></script>
+  <script src="js/geo-angola.js"></script>
   <script src="js/public.js"></script>
   <script>
     document.getElementById('navToggle')?.addEventListener('click', () => {

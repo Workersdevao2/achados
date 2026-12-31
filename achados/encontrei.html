@@ -183,12 +183,20 @@
             <div id="partnerEmptyNotice" class="alert alert-warning" style="display:none;margin-bottom:0.75rem;">
               Ainda não há postos parceiros registados. Deixe o objecto num local público adequado e registe o sítio no formulário (escolha “local público” acima).
             </div>
+            <div class="form-group">
+              <label for="partner_province">Província do posto</label>
+              <select id="partner_province" class="form-control"></select>
+            </div>
+            <div class="form-group">
+              <label for="partner_municipio">Município do posto</label>
+              <select id="partner_municipio" class="form-control"></select>
+            </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="partner_id">Ponto de entrega parceiro</label>
               <select id="partner_id" name="partner_id" class="form-control">
                 <option value="">Seleccione um posto (opcional)...</option>
               </select>
-              <p id="partnerHint" class="hint">Se escolher um posto, entregue o objecto físico lá e mostre o código de registo.</p>
+              <p id="partnerHint" class="hint">Escolha província e município para ver os postos registados. Entregue o objecto físico e mostre o código de registo.</p>
             </div>
           </div>
 
@@ -289,6 +297,7 @@
   </footer>
 
   <script src="js/icons.js"></script>
+  <script src="js/geo-angola.js"></script>
   <script src="js/public.js"></script>
   <script>
     document.getElementById('navToggle')?.addEventListener('click', () => {

@@ -170,6 +170,91 @@ function contactLineHtml(it) {
   return '';
 }
 
+/** Normalize province/municipio for matching free-text partner fields */
+function normGeo(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function geoProvinces() {
+  return (window.ACHADOS_GEO && window.ACHADOS_GEO.provinces) || [
+    'Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', 'Cubango',
+    'Cuanza Norte', 'Cuanza Sul', 'Cunene', 'Huambo', 'Huíla',
+    'Icolo e Bengo', 'Luanda', 'Lunda Norte', 'Lunda Sul', 'Malanje',
+    'Moxico', 'Moxico Leste', 'Namibe', 'Uíge', 'Zaire'
+  ];
+}
+
+function geoMunicipalities(province) {
+  const map = (window.ACHADOS_GEO && window.ACHADOS_GEO.municipalities) || {};
+  return map[province] || [];
+}
+
+/**
+ * Build province options: official list + any extra provinces found on partners.
+ * Prefer exact official spelling when a partner value matches normGeo.
+ */
+function provinceOptionsFromPartners(partners) {
+  const official = geoProvinces();
+  const byNorm = new Map();
+  official.forEach((p) => byNorm.set(normGeo(p), p));
+  (partners || []).forEach((p) => {
+    const raw = (p.provincia || '').trim();
+    if (!raw) return;
+    const n = normGeo(raw);
+    if (!byNorm.has(n)) byNorm.set(n, raw);
+  });
+  // Official order first, then extras sorted
+  const extras = [...byNorm.values()].filter((p) => !official.includes(p)).sort((a, b) => a.localeCompare(b, 'pt'));
+  return [...official, ...extras];
+}
+
+function municipalitiesForProvince(province, partners) {
+  const official = geoMunicipalities(province);
+  const byNorm = new Map();
+  official.forEach((m) => byNorm.set(normGeo(m), m));
+  const pn = normGeo(province);
+  (partners || []).forEach((p) => {
+    if (normGeo(p.provincia) !== pn) return;
+    const raw = (p.municipio || '').trim();
+    if (!raw) return;
+    const n = normGeo(raw);
+    if (!byNorm.has(n)) byNorm.set(n, raw);
+  });
+  const extras = [...byNorm.values()].filter((m) => !official.includes(m)).sort((a, b) => a.localeCompare(b, 'pt'));
+  return [...official, ...extras];
+}
+
+function filterPartners(partners, province, municipio) {
+  const list = partners || [];
+  if (!province) return list;
+  const pn = normGeo(province);
+  let out = list.filter((p) => normGeo(p.provincia) === pn || (!p.provincia && pn === 'luanda'));
+  if (municipio && municipio !== '__all__') {
+    const mn = normGeo(municipio);
+    out = out.filter((p) => normGeo(p.municipio) === mn);
+  }
+  return out;
+}
+
+function partnerCardHtml(p) {
+  return `
+    <div class="card">
+      <strong>${escapeHtml(p.name)}</strong>
+      <p style="font-size:0.9rem;color:var(--color-gray-700);margin-top:0.35rem;">
+        ${escapeHtml(p.address || '')}<br />
+        ${escapeHtml(p.municipio || '')}${p.provincia ? ', ' + escapeHtml(p.provincia) : ''}
+      </p>
+      <p style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.4rem;text-transform:capitalize;">
+        ${escapeHtml(p.type || 'parceiro')}
+      </p>
+    </div>`;
+}
+
 const AchadosPublic = {
   async renderHomeCategories() {
     const grid = document.getElementById('categoryGrid');
@@ -196,24 +281,7 @@ const AchadosPublic = {
     });
 
     if (partnerSelect) {
-      const partners = catalog.partners || [];
-      const partnerHintEl = document.getElementById('partnerHint');
-      const partnerEmptyNotice = document.getElementById('partnerEmptyNotice');
-      if (partners.length === 0) {
-        partnerSelect.innerHTML = '<option value="">Nenhum posto parceiro disponível ainda</option>';
-        partnerSelect.disabled = true;
-        if (partnerEmptyNotice) partnerEmptyNotice.style.display = 'block';
-        if (partnerHintEl) {
-          partnerHintEl.textContent = 'Ainda não há postos parceiros registados. Deixe o objecto num local público adequado e registe o sítio no formulário.';
-        }
-      } else {
-        partners.forEach(p => {
-          const opt = document.createElement('option');
-          opt.value = p.id;
-          opt.textContent = `${p.name} (${p.municipio})`;
-          partnerSelect.appendChild(opt);
-        });
-      }
+      this._initPartnerCascade(catalog.partners || []);
     }
 
     // Default date = today
@@ -1033,8 +1101,14 @@ const AchadosPublic = {
 
   async renderPartnersList() {
     const el = document.getElementById('partnersList');
+    const provSelect = document.getElementById('filterProvince');
+    const munSelect = document.getElementById('filterMunicipio');
     const catalog = await fetchCatalog();
-    if (!catalog.partners || catalog.partners.length === 0) {
+    const partners = catalog.partners || [];
+
+    if (partners.length === 0) {
+      if (provSelect) provSelect.disabled = true;
+      if (munSelect) munSelect.disabled = true;
       el.innerHTML = `
         <div class="state-box" style="text-align:left;max-width:36rem;">
           <p style="font-weight:700;margin-bottom:0.5rem;">Ainda não há postos parceiros registados</p>
@@ -1045,22 +1119,175 @@ const AchadosPublic = {
         </div>`;
       return;
     }
-    el.innerHTML = `
-      <div class="card-grid">
-        ${catalog.partners.map(p => `
-          <div class="card">
-            <strong>${escapeHtml(p.name)}</strong>
-            <p style="font-size:0.9rem;color:var(--color-gray-700);margin-top:0.35rem;">
-              ${escapeHtml(p.address || '')}<br />
-              ${escapeHtml(p.municipio || '')}${p.provincia ? ', ' + escapeHtml(p.provincia) : ''}
+
+    const provinces = provinceOptionsFromPartners(partners);
+    const defaultProv = provinces.find((p) => normGeo(p) === 'luanda') || provinces[0];
+
+    const fillProvinces = (selected) => {
+      if (!provSelect) return;
+      provSelect.innerHTML = provinces
+        .map((p) => `<option value="${escapeHtml(p)}" ${p === selected ? 'selected' : ''}>${escapeHtml(p)}</option>`)
+        .join('');
+    };
+
+    const fillMunicipalities = (province, selected) => {
+      if (!munSelect) return;
+      const muns = municipalitiesForProvince(province, partners);
+      const opts = [
+        `<option value="__all__">Todos os municípios</option>`,
+        ...muns.map((m) => `<option value="${escapeHtml(m)}" ${m === selected ? 'selected' : ''}>${escapeHtml(m)}</option>`)
+      ];
+      munSelect.innerHTML = opts.join('');
+    };
+
+    const renderCards = () => {
+      const province = provSelect?.value || defaultProv;
+      const municipio = munSelect?.value || '__all__';
+      const filtered = filterPartners(partners, province, municipio);
+      if (filtered.length === 0) {
+        el.innerHTML = `
+          <div class="state-box" style="text-align:left;">
+            <p style="font-weight:600;margin-bottom:0.35rem;">Ainda não há postos neste local</p>
+            <p style="color:var(--color-gray-600);font-size:0.95rem;margin:0;">
+              Experimente outro município ou registe a entrega num local público em
+              <a href="encontrei.html">Encontrei</a>.
             </p>
-            <p style="font-size:0.8rem;color:var(--color-gray-500);margin-top:0.4rem;text-transform:capitalize;">
-              ${escapeHtml(p.type || 'parceiro')}
-            </p>
+          </div>`;
+        return;
+      }
+      // Group by município when showing "all"
+      if (municipio === '__all__') {
+        const groups = new Map();
+        filtered.forEach((p) => {
+          const key = (p.municipio || 'Outro').trim() || 'Outro';
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(p);
+        });
+        const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'pt'));
+        el.innerHTML = keys.map((mun) => `
+          <h2 style="font-size:1.05rem;font-weight:700;margin:1.25rem 0 0.65rem;color:var(--color-gray-800);">${escapeHtml(mun)}</h2>
+          <div class="card-grid" style="margin-bottom:0.5rem;">
+            ${groups.get(mun).map((p) => partnerCardHtml(p)).join('')}
           </div>
-        `).join('')}
-      </div>
-    `;
+        `).join('');
+      } else {
+        el.innerHTML = `<div class="card-grid">${filtered.map((p) => partnerCardHtml(p)).join('')}</div>`;
+      }
+    };
+
+    fillProvinces(defaultProv);
+    fillMunicipalities(defaultProv, '__all__');
+    renderCards();
+
+    if (provSelect && !provSelect._geoWired) {
+      provSelect._geoWired = true;
+      provSelect.addEventListener('change', () => {
+        fillMunicipalities(provSelect.value, '__all__');
+        renderCards();
+      });
+    }
+    if (munSelect && !munSelect._geoWired) {
+      munSelect._geoWired = true;
+      munSelect.addEventListener('change', () => renderCards());
+    }
+  },
+
+  /**
+   * Encontrei: province → município → posto cascade for partner delivery.
+   */
+  _initPartnerCascade(partners) {
+    const partnerSelect = document.getElementById('partner_id');
+    const provSelect = document.getElementById('partner_province');
+    const munSelect = document.getElementById('partner_municipio');
+    const partnerHintEl = document.getElementById('partnerHint');
+    const partnerEmptyNotice = document.getElementById('partnerEmptyNotice');
+    if (!partnerSelect) return;
+
+    if (!partners.length) {
+      partnerSelect.innerHTML = '<option value="">Nenhum posto parceiro disponível ainda</option>';
+      partnerSelect.disabled = true;
+      if (provSelect) provSelect.disabled = true;
+      if (munSelect) munSelect.disabled = true;
+      if (partnerEmptyNotice) partnerEmptyNotice.style.display = 'block';
+      if (partnerHintEl) {
+        partnerHintEl.textContent = 'Ainda não há postos parceiros registados. Deixe o objecto num local público adequado e registe o sítio no formulário.';
+      }
+      return;
+    }
+
+    if (partnerEmptyNotice) partnerEmptyNotice.style.display = 'none';
+    partnerSelect.disabled = false;
+
+    // If cascade selects missing (old HTML), fall back to flat list
+    if (!provSelect || !munSelect) {
+      partnerSelect.innerHTML = '<option value="">Seleccione um posto (opcional)...</option>';
+      partners.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} (${p.municipio || ''}${p.provincia ? ', ' + p.provincia : ''})`;
+        partnerSelect.appendChild(opt);
+      });
+      return;
+    }
+
+    const provinces = provinceOptionsFromPartners(partners);
+    const defaultProv = provinces.find((p) => normGeo(p) === 'luanda') || provinces[0];
+
+    const fillProv = (selected) => {
+      provSelect.innerHTML = provinces
+        .map((p) => `<option value="${escapeHtml(p)}" ${p === selected ? 'selected' : ''}>${escapeHtml(p)}</option>`)
+        .join('');
+    };
+
+    const fillMun = (province, selected) => {
+      const muns = municipalitiesForProvince(province, partners);
+      const withPosts = muns.filter((m) => filterPartners(partners, province, m).length > 0);
+      const list = withPosts.length ? withPosts : muns;
+      munSelect.innerHTML = [
+        `<option value="">Seleccione o município...</option>`,
+        ...list.map((m) => `<option value="${escapeHtml(m)}" ${m === selected ? 'selected' : ''}>${escapeHtml(m)}</option>`)
+      ].join('');
+    };
+
+    const fillPostos = () => {
+      const province = provSelect.value;
+      const municipio = munSelect.value;
+      const prev = partnerSelect.value;
+      partnerSelect.innerHTML = '<option value="">Seleccione um posto (opcional)...</option>';
+      if (!municipio) {
+        partnerSelect.disabled = true;
+        return;
+      }
+      const filtered = filterPartners(partners, province, municipio);
+      partnerSelect.disabled = filtered.length === 0;
+      if (filtered.length === 0) {
+        partnerSelect.innerHTML = '<option value="">Nenhum posto neste município</option>';
+        return;
+      }
+      filtered
+        .slice()
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt'))
+        .forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name + (p.address ? ` – ${p.address}` : '');
+          if (p.id === prev) opt.selected = true;
+          partnerSelect.appendChild(opt);
+        });
+    };
+
+    fillProv(defaultProv);
+    fillMun(defaultProv, '');
+    fillPostos();
+
+    if (!provSelect._geoWired) {
+      provSelect._geoWired = true;
+      provSelect.addEventListener('change', () => {
+        fillMun(provSelect.value, '');
+        fillPostos();
+      });
+      munSelect.addEventListener('change', () => fillPostos());
+    }
   },
 
   initRecompensas() {
