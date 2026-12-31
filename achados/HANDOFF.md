@@ -16,7 +16,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 
 ---
 
-## Current status (2026-12-30)
+## Current status (2026-12-31)
 
 | Item | State |
 |------|--------|
@@ -117,6 +117,7 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-31 | **Partner register success: public copy + stacked buttons** | `parceiro-registo.html`, `worker/src/index.js` | Removed “no painel admin” from intro + API message. Success buttons stacked full-width (`btn-block`), secondary “Ir para o login” then primary “Voltar ao início”. **Needs Worker + static deploy.** |
 | 2026-12-30 | **Fix: desktop logo collapsed by dense nav** | `css/styles.css` | `.logo-link` / `.logo-img` → `flex-shrink: 0`; logo-img `max-width: none` so global `img { max-width:100% }` doesn’t squash it when Área Agente added. **Needs static deploy.** |
 | 2026-12-30 | **Nav CTAs: Área Parceiro + Área Agente + Instalar on all public pages** | `index.html`, `pesquisar.html`, `encontrei.html`, `pontos.html`, `apoiar.html`, `sobre.html`, `recompensas.html`, `voluntariado.html` | Full parity: Instalar app · Entrar/Criar conta · Área Parceiro · Área Agente. Mobile drawer = same links. **Needs static deploy.** |
 | 2026-12-30 | **Fix: mobile hamburger on Voluntariado** | `voluntariado.html` | Button used empty `<span>`s; CSS only styles `.nav-toggle svg`. Replaced with same SVG as other public pages. Drawer JS already present. **Needs static deploy.** |

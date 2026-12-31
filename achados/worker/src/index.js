@@ -1200,7 +1200,7 @@ async function handlePartnerRegister(request, env) {
   // No session until admin approves (status stays pending)
   return json({
     ok: true,
-    message: 'Pedido enviado. Aguarde a aprovação da Achados AO no painel admin. Depois poderá entrar com o seu username e palavra-passe.',
+    message: 'Pedido enviado. Aguarde a aprovação da Achados AO. Depois poderá entrar com o seu username e palavra-passe.',
     partner: { id, name, type: type || null, municipio, address, status: 'pending', username, email }
   });
 }

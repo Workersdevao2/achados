@@ -31,7 +31,7 @@
     <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:0.5rem;">Registar o meu posto</h1>
     <p style="color:var(--color-gray-500);margin-bottom:1.25rem;font-size:0.95rem;">
       Qualquer local público (loja, Multicaixa, igreja, esquadra, escola, etc.) pode registar-se.
-      Após o registo o pedido fica pendente até a Achados AO aprovar no painel admin.
+      Após o registo o pedido fica pendente até a Achados AO aprovar.
     </p>
 
     <div id="formContainer">
@@ -209,9 +209,11 @@
           container.innerHTML =
             '<div class="form-card" style="text-align:center;">' +
             '<div class="alert alert-success" style="margin-bottom:1rem;">Pedido registado.</div>' +
-            '<p style="margin-bottom:1rem;">' + escapeHtml(waitMsg) + '</p>' +
-            '<a href="partner.html" class="btn btn-secondary">Ir para o login (após aprovação)</a> ' +
-            '<a href="index.html" class="btn btn-primary">Voltar ao início</a>' +
+            '<p style="margin-bottom:1.25rem;">' + escapeHtml(waitMsg) + '</p>' +
+            '<div style="display:flex;flex-direction:column;gap:0.75rem;">' +
+            '<a href="partner.html" class="btn btn-secondary btn-block">Ir para o login</a>' +
+            '<a href="index.html" class="btn btn-primary btn-block">Voltar ao início</a>' +
+            '</div>' +
             '</div>';
         } catch (err) {
           msg.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message || 'Erro de rede.') + '</div>';
