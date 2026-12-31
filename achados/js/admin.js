@@ -25,10 +25,27 @@ const badgeClass = {
   'Encerrado': 'badge-encerrado'
 };
 
+const ITEM_CATEGORIES = [
+  { id: 'bi', name: 'Bilhete de Identidade' },
+  { id: 'passaporte', name: 'Passaporte' },
+  { id: 'carta', name: 'Carta de condução' },
+  { id: 'cartoes', name: 'Cartões bancários e carteiras' },
+  { id: 'telemoveis', name: 'Telemóveis e electrónicos' },
+  { id: 'chaves', name: 'Chaves' },
+  { id: 'malas', name: 'Malas e mochilas' },
+  { id: 'docs', name: 'Documentos académicos / profissionais' },
+  { id: 'outros', name: 'Bens diversos e outros' },
+  { id: 'crianca', name: 'Criança perdida' },
+  { id: 'pessoa', name: 'Pessoa perdida (adulto)' }
+];
+const CHALLENGE_CATS = ['bi', 'passaporte', 'carta', 'cartoes', 'docs'];
+const PEOPLE_CATS = ['crianca', 'pessoa'];
+
 const AdminApp = {
   session: null,
   _modalResolver: null,
   _partnersById: {},
+  _itemsById: {},
 
   init() {
     this.session = sessionStorage.getItem('achados_admin_session');
@@ -71,13 +88,24 @@ const AdminApp = {
     document.getElementById('agentStatusFilter')?.addEventListener('change', () => this.loadAgents());
 
     document.getElementById('modalCancel')?.addEventListener('click', () => this._closeModal(false));
-    document.getElementById('modalConfirm')?.addEventListener('click', () => this._closeModal(true));
+    document.getElementById('modalConfirm')?.addEventListener('click', () => this._onModalConfirm());
     document.getElementById('appModal')?.addEventListener('click', (e) => {
       if (e.target.id === 'appModal') this._closeModal(false);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this._modalResolver) this._closeModal(false);
+      if (e.key === 'Escape' && (this._modalResolver || this._modalMode === 'edit_item')) this._closeModal(false);
     });
+  },
+
+  _modalMode: 'confirm', // 'confirm' | 'edit_item'
+  _editItemId: null,
+
+  _onModalConfirm() {
+    if (this._modalMode === 'edit_item') {
+      this._saveEditItem();
+      return;
+    }
+    this._closeModal(true);
   },
 
   showLogin() {
@@ -222,6 +250,8 @@ const AdminApp = {
         data: { status, include_deleted: includeDeleted, public_code }
       });
       const items = data.items || [];
+      this._itemsById = {};
+      items.forEach((it) => { if (it?.id) this._itemsById[it.id] = it; });
       if (items.length === 0) {
         const emptyMsg = public_code ? 'Código não encontrado' : 'Nenhum item encontrado.';
         list.innerHTML = `<div class="state-box"><div class="icon">${window.AchadosIcons ? AchadosIcons.svg('empty') : ''}</div><p>${emptyMsg}</p></div>`;
@@ -267,6 +297,9 @@ const AdminApp = {
               </select>
               <button class="btn btn-secondary" type="button" onclick="AdminApp.changeStatus('${escapeHtml(it.id)}')">
                 Actualizar estado
+              </button>
+              <button class="btn btn-secondary" type="button" onclick="AdminApp.editItem('${escapeHtml(it.id)}')">
+                Editar
               </button>
               ${it.hold_active ? `<button class="btn btn-secondary" type="button" onclick="AdminApp.releaseHold('${escapeHtml(it.id)}')">Libertar hold</button>` : ''}
               <button class="btn btn-secondary" type="button" style="border-color:#b91c1c;color:#b91c1c;" onclick="AdminApp.softDelete('${escapeHtml(it.id)}')">
@@ -985,6 +1018,332 @@ const AdminApp = {
     }
   },
 
+  async ensurePartnersLoaded() {
+    if (Object.keys(this._partnersById || {}).length > 0) return;
+    try {
+      const data = await this.api({ action: 'list_partners', session: this.session });
+      const partners = data.partners || [];
+      this._partnersById = {};
+      partners.forEach((p) => { this._partnersById[p.id] = p; });
+    } catch (_) { /* ignore; select may be empty */ }
+  },
+
+  async uploadItemPhoto(file) {
+    const signRes = await fetch(`${API_BASE}/cloudinary/sign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const signData = await signRes.json().catch(() => ({}));
+    if (!signRes.ok || !signData.ok || !signData.signature) {
+      throw new Error(signData.error || 'Não foi possível autorizar o upload.');
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('api_key', signData.api_key);
+    fd.append('timestamp', String(signData.timestamp));
+    fd.append('signature', signData.signature);
+    fd.append('folder', signData.folder);
+    const cloudName = signData.cloud_name || 'cbr4gsjm';
+    const upRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: 'POST',
+      body: fd
+    });
+    const upData = await upRes.json().catch(() => ({}));
+    if (!upRes.ok || !upData.secure_url) {
+      throw new Error(upData.error?.message || 'Falha no upload da fotografia');
+    }
+    return upData.secure_url;
+  },
+
+  async editItem(itemId) {
+    const it = this._itemsById[itemId];
+    if (!it || it.deleted_at) return;
+    await this.ensurePartnersLoaded();
+
+    const pd = it.private_data || {};
+    const photos = Array.isArray(it.photo_urls) ? it.photo_urls.filter(Boolean) : [];
+    const currentPhoto = photos[0] || '';
+    const qs = Array.isArray(it.validation_questions) ? it.validation_questions : [];
+    const catOpts = ITEM_CATEGORIES.map(
+      (c) => `<option value="${c.id}" ${c.id === it.category ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+    ).join('');
+    const partnerOpts = [
+      `<option value="">Sem posto parceiro</option>`,
+      ...Object.values(this._partnersById)
+        .filter((p) => p.status === 'active' || p.id === it.partner_id)
+        .map((p) =>
+          `<option value="${escapeHtml(p.id)}" ${p.id === it.partner_id ? 'selected' : ''}>${escapeHtml(p.name)}${p.status !== 'active' ? ' (inactivo)' : ''}</option>`
+        )
+    ].join('');
+
+    const html = `
+      <div class="edit-item-form" style="text-align:left;max-height:65vh;overflow:auto;">
+        <div id="editItemError" class="alert alert-danger" hidden style="margin-bottom:0.75rem;"></div>
+        <p style="font-size:0.85rem;color:var(--color-gray-500);margin:0 0 0.75rem;">Código <code>${escapeHtml(it.public_code || '')}</code></p>
+        <div class="form-group">
+          <label for="editItemCategory">Categoria *</label>
+          <select id="editItemCategory" class="form-control">${catOpts}</select>
+        </div>
+        <div class="form-group">
+          <label for="editItemDesc">Descrição pública *</label>
+          <input id="editItemDesc" class="form-control" maxlength="500" value="${escapeHtml(it.description_public || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemZone">Onde foi encontrado *</label>
+          <input id="editItemZone" class="form-control" maxlength="120" value="${escapeHtml(it.zone || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemMunicipio">Município</label>
+          <input id="editItemMunicipio" class="form-control" maxlength="80" value="${escapeHtml(it.municipio || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemProvincia">Província</label>
+          <input id="editItemProvincia" class="form-control" maxlength="80" value="${escapeHtml(it.provincia || 'Luanda')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemDeixei">Onde foi deixado</label>
+          <input id="editItemDeixei" class="form-control" maxlength="300" value="${escapeHtml(it.deixei || '')}" />
+        </div>
+        <div class="form-group" id="editItemModeloWrap" style="${it.category === 'telemoveis' ? '' : 'display:none;'}">
+          <label for="editItemModelo">Modelo</label>
+          <input id="editItemModelo" class="form-control" maxlength="80" value="${escapeHtml(it.modelo || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemFoundDate">Data aproximada</label>
+          <input id="editItemFoundDate" class="form-control" maxlength="40" value="${escapeHtml(it.found_date_approx || '')}" placeholder="Ex.: 2026-12 ou ontem" />
+        </div>
+        <div class="form-group">
+          <label for="editItemPartner">Posto parceiro</label>
+          <select id="editItemPartner" class="form-control">${partnerOpts}</select>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--color-gray-200);margin:1rem 0;" />
+        <div class="form-group">
+          <label for="editItemFinder">Contacto encontrador *</label>
+          <input id="editItemFinder" class="form-control" maxlength="40" value="${escapeHtml(it.finder_contact || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemFinderWa">WhatsApp encontrador</label>
+          <input id="editItemFinderWa" class="form-control" maxlength="40" value="${escapeHtml(it.finder_whatsapp || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="editItemHolder">Guarda (local)</label>
+          <input id="editItemHolder" class="form-control" maxlength="40" value="${escapeHtml(it.holder_contact || '')}" />
+        </div>
+        <div id="editItemPrivateBi" style="${CHALLENGE_CATS.includes(it.category) ? '' : 'display:none;'}">
+          <hr style="border:none;border-top:1px solid var(--color-gray-200);margin:1rem 0;" />
+          <div class="form-group">
+            <label for="editItemFullName">Nome no documento *</label>
+            <input id="editItemFullName" class="form-control" maxlength="120" value="${escapeHtml(pd.full_name || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemDob">Data de nascimento (AAAA-MM-DD) *</label>
+            <input id="editItemDob" class="form-control" maxlength="10" value="${escapeHtml(pd.date_of_birth || '')}" placeholder="2000-11-22" />
+          </div>
+        </div>
+        <div id="editItemPrivatePeople" style="${PEOPLE_CATS.includes(it.category) ? '' : 'display:none;'}">
+          <hr style="border:none;border-top:1px solid var(--color-gray-200);margin:1rem 0;" />
+          <div class="form-group">
+            <label for="editItemFirstName">Primeiro nome</label>
+            <input id="editItemFirstName" class="form-control" maxlength="80" value="${escapeHtml(pd.first_name || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemLastName">Apelido</label>
+            <input id="editItemLastName" class="form-control" maxlength="80" value="${escapeHtml(pd.last_name || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemNickname">Alcunha</label>
+            <input id="editItemNickname" class="form-control" maxlength="80" value="${escapeHtml(pd.nickname || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemAge">Idade aproximada</label>
+            <input id="editItemAge" class="form-control" maxlength="40" value="${escapeHtml(pd.approx_age || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemFather">Contacto familiar</label>
+            <input id="editItemFather" class="form-control" maxlength="40" value="${escapeHtml(pd.father_contact || '')}" />
+          </div>
+          <div class="form-group">
+            <label for="editItemNotes">Notas privadas</label>
+            <input id="editItemNotes" class="form-control" maxlength="300" value="${escapeHtml(pd.notes || '')}" />
+          </div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--color-gray-200);margin:1rem 0;" />
+        <div class="form-group">
+          <label>Perguntas de validação (máx. 3)</label>
+          <input id="editItemQ1" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" value="${escapeHtml(qs[0] || '')}" placeholder="Pergunta 1" />
+          <input id="editItemQ2" class="form-control" style="margin-bottom:0.4rem;" maxlength="120" value="${escapeHtml(qs[1] || '')}" placeholder="Pergunta 2 (opcional)" />
+          <input id="editItemQ3" class="form-control" maxlength="120" value="${escapeHtml(qs[2] || '')}" placeholder="Pergunta 3 (opcional)" />
+        </div>
+        <div class="form-group">
+          <label>Fotografia (máx. 1)</label>
+          <div id="editItemPhotoPreview" style="margin-bottom:0.5rem;">
+            ${currentPhoto
+              ? `<img src="${escapeHtml(currentPhoto)}" alt="" style="max-width:120px;max-height:120px;border-radius:8px;object-fit:cover;" />`
+              : '<span style="font-size:0.85rem;color:var(--color-gray-500);">Sem foto</span>'}
+          </div>
+          <input type="hidden" id="editItemPhotoUrl" value="${escapeHtml(currentPhoto)}" />
+          <input type="file" id="editItemPhotoFile" accept="image/*" class="form-control" style="margin-bottom:0.4rem;" />
+          <button type="button" class="btn btn-secondary" id="editItemPhotoRemove" style="padding:0.35rem 0.8rem;font-size:0.85rem;">Remover foto</button>
+        </div>
+      </div>`;
+
+    this._modalMode = 'edit_item';
+    this._editItemId = itemId;
+    this._modalResolver = null;
+    const overlay = document.getElementById('appModal');
+    document.getElementById('modalTitle').textContent = 'Editar item';
+    document.getElementById('modalBody').innerHTML = html;
+    const confirmBtn = document.getElementById('modalConfirm');
+    const cancelBtn = document.getElementById('modalCancel');
+    confirmBtn.textContent = 'Guardar';
+    confirmBtn.disabled = false;
+    cancelBtn.textContent = 'Cancelar';
+    cancelBtn.style.display = '';
+    overlay.hidden = false;
+    overlay.setAttribute('aria-hidden', 'false');
+
+    const syncCat = () => {
+      const cat = document.getElementById('editItemCategory')?.value || '';
+      const bi = document.getElementById('editItemPrivateBi');
+      const pe = document.getElementById('editItemPrivatePeople');
+      const mo = document.getElementById('editItemModeloWrap');
+      if (bi) bi.style.display = CHALLENGE_CATS.includes(cat) ? '' : 'none';
+      if (pe) pe.style.display = PEOPLE_CATS.includes(cat) ? '' : 'none';
+      if (mo) mo.style.display = cat === 'telemoveis' ? '' : 'none';
+    };
+    document.getElementById('editItemCategory')?.addEventListener('change', syncCat);
+
+    const setPhotoPreview = (url) => {
+      const prev = document.getElementById('editItemPhotoPreview');
+      const hidden = document.getElementById('editItemPhotoUrl');
+      if (hidden) hidden.value = url || '';
+      if (!prev) return;
+      if (url) {
+        prev.innerHTML = `<img src="${escapeHtml(url)}" alt="" style="max-width:120px;max-height:120px;border-radius:8px;object-fit:cover;" />`;
+      } else {
+        prev.innerHTML = '<span style="font-size:0.85rem;color:var(--color-gray-500);">Sem foto</span>';
+      }
+    };
+    document.getElementById('editItemPhotoRemove')?.addEventListener('click', () => {
+      const fileEl = document.getElementById('editItemPhotoFile');
+      if (fileEl) fileEl.value = '';
+      setPhotoPreview('');
+    });
+    document.getElementById('editItemPhotoFile')?.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const blobUrl = URL.createObjectURL(f);
+      setPhotoPreview(blobUrl);
+    });
+  },
+
+  async _saveEditItem() {
+    const itemId = this._editItemId;
+    if (!itemId || this._modalMode !== 'edit_item') return;
+    const errEl = document.getElementById('editItemError');
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+    };
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+
+    const category = document.getElementById('editItemCategory')?.value || '';
+    const description_public = document.getElementById('editItemDesc')?.value?.trim() || '';
+    const zone = document.getElementById('editItemZone')?.value?.trim() || '';
+    const municipio = document.getElementById('editItemMunicipio')?.value?.trim() || '';
+    const provincia = document.getElementById('editItemProvincia')?.value?.trim() || 'Luanda';
+    const deixei = document.getElementById('editItemDeixei')?.value?.trim() || '';
+    const modelo = document.getElementById('editItemModelo')?.value?.trim() || '';
+    const found_date_approx = document.getElementById('editItemFoundDate')?.value?.trim() || '';
+    const partnerRaw = document.getElementById('editItemPartner')?.value ?? '';
+    const partner_id = partnerRaw === '' ? null : partnerRaw;
+    const finder_contact = document.getElementById('editItemFinder')?.value?.trim() || '';
+    const finder_whatsapp = document.getElementById('editItemFinderWa')?.value?.trim() || '';
+    const holder_contact = document.getElementById('editItemHolder')?.value?.trim() || '';
+    const photoUrl = document.getElementById('editItemPhotoUrl')?.value?.trim() || '';
+    const file = document.getElementById('editItemPhotoFile')?.files?.[0] || null;
+
+    if (!description_public || !zone || !finder_contact) {
+      showErr('Descrição, local e contacto do encontrador são obrigatórios.');
+      return;
+    }
+
+    const private_data = {};
+    if (CHALLENGE_CATS.includes(category)) {
+      private_data.full_name = document.getElementById('editItemFullName')?.value?.trim() || '';
+      private_data.date_of_birth = document.getElementById('editItemDob')?.value?.trim() || '';
+    } else if (PEOPLE_CATS.includes(category)) {
+      private_data.first_name = document.getElementById('editItemFirstName')?.value?.trim() || '';
+      private_data.last_name = document.getElementById('editItemLastName')?.value?.trim() || '';
+      private_data.nickname = document.getElementById('editItemNickname')?.value?.trim() || '';
+      private_data.approx_age = document.getElementById('editItemAge')?.value?.trim() || '';
+      private_data.father_contact = document.getElementById('editItemFather')?.value?.trim() || '';
+      private_data.notes = document.getElementById('editItemNotes')?.value?.trim() || '';
+    }
+    const validation_questions = [
+      document.getElementById('editItemQ1')?.value?.trim() || '',
+      document.getElementById('editItemQ2')?.value?.trim() || '',
+      document.getElementById('editItemQ3')?.value?.trim() || ''
+    ].filter(Boolean);
+
+    const confirmBtn = document.getElementById('modalConfirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'A guardar...';
+    }
+
+    try {
+      let photo_urls = [];
+      // blob: preview means user picked a new file or cleared
+      if (file) {
+        const url = await this.uploadItemPhoto(file);
+        photo_urls = [url];
+      } else if (photoUrl && !photoUrl.startsWith('blob:')) {
+        photo_urls = [photoUrl];
+      } else {
+        photo_urls = [];
+      }
+
+      await this.api({
+        action: 'update_item',
+        session: this.session,
+        data: {
+          item_id: itemId,
+          category,
+          description_public,
+          zone,
+          municipio,
+          provincia,
+          deixei,
+          modelo,
+          found_date_approx,
+          partner_id,
+          finder_contact,
+          finder_whatsapp,
+          holder_contact,
+          private_data,
+          validation_questions,
+          photo_urls
+        }
+      });
+      this._forceCloseModal();
+      await this.loadItems();
+      this.loadCounts();
+    } catch (err) {
+      showErr(err.message || 'Não foi possível guardar.');
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Guardar';
+      }
+    }
+  },
+
   async changeStatus(itemId) {
     const select = document.querySelector(`select[data-status-for="${itemId}"]`);
     const newStatus = select?.value;
@@ -1204,6 +1563,7 @@ const AdminApp = {
 
   showModal({ title, body, htmlBody, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', showCancel = true }) {
     return new Promise((resolve) => {
+      this._modalMode = 'confirm';
       this._modalResolver = resolve;
       const overlay = document.getElementById('appModal');
       document.getElementById('modalTitle').textContent = title;
@@ -1216,6 +1576,7 @@ const AdminApp = {
       const confirmBtn = document.getElementById('modalConfirm');
       const cancelBtn = document.getElementById('modalCancel');
       confirmBtn.textContent = confirmLabel;
+      confirmBtn.disabled = false;
       cancelBtn.textContent = cancelLabel;
       cancelBtn.style.display = showCancel ? '' : 'none';
       overlay.hidden = false;
@@ -1224,25 +1585,40 @@ const AdminApp = {
     });
   },
 
+  _forceCloseModal() {
+    const overlay = document.getElementById('appModal');
+    if (!overlay) return;
+    overlay.hidden = true;
+    overlay.setAttribute('aria-hidden', 'true');
+    const bodyEl = document.getElementById('modalBody');
+    if (bodyEl) bodyEl.textContent = '';
+    this._modalMode = 'confirm';
+    this._editItemId = null;
+    this._modalResolver = null;
+    const confirmBtn = document.getElementById('modalConfirm');
+    if (confirmBtn) confirmBtn.disabled = false;
+  },
+
   _closeModal(confirmed) {
     const overlay = document.getElementById('appModal');
     if (!overlay || overlay.hidden) return;
+
+    if (this._modalMode === 'edit_item') {
+      // Cancel only (save handled in _saveEditItem)
+      if (!confirmed) this._forceCloseModal();
+      return;
+    }
+
     // Keep form field values readable until after the resolver runs (editPartner)
     const resolver = this._modalResolver;
     this._modalResolver = null;
     if (resolver) resolver(confirmed);
     if (!confirmed) {
-      overlay.hidden = true;
-      overlay.setAttribute('aria-hidden', 'true');
-      const bodyEl = document.getElementById('modalBody');
-      if (bodyEl) bodyEl.textContent = '';
+      this._forceCloseModal();
     } else {
       // Defer hide so callers can still read inputs in the same tick after await
       queueMicrotask(() => {
-        overlay.hidden = true;
-        overlay.setAttribute('aria-hidden', 'true');
-        const bodyEl = document.getElementById('modalBody');
-        if (bodyEl) bodyEl.textContent = '';
+        this._forceCloseModal();
       });
     }
   },

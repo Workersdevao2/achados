@@ -24,7 +24,7 @@ This project is built across multiple free-tier AI accounts/sessions. Chat histo
 | **Stack** | Static HTML/CSS/JS + Cloudflare Pages + Worker + D1 only |
 | **Live API** | `https://achados-api.dioboss15.workers.dev` |
 | **Code location** | `/home/workdir/artifacts/achados/` |
-| **Last major features** | VOLUNTARIADO page + agent accounts (pending→approve→login) + public directory by province/município + admin Agentes tab |
+| **Last major features** | Full item edit (admin + partner modal) · VOLUNTARIADO / agents · partner approval gate |
 | **Deploy** | **Worker + static + D1 agents tables must be applied/redeployed**. Use `--command` for additive DDL on existing D1. |
 
 ### What is implemented (auth)
@@ -117,6 +117,7 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2026-12-31 | **Full item edit (admin + partner)** | `worker/src/index.js`, `js/admin.js`, `js/partner.js` | `update_item`: category, description, location, contacts, private_data (BI/people), questions, photo (0–1 add/replace/remove), partner_id (admin only). Modal “Editar” on item cards. Partner `list_items` expanded. **Needs Worker + static deploy.** |
 | 2026-12-31 | **Partner register success: public copy + stacked buttons** | `parceiro-registo.html`, `worker/src/index.js` | Removed “no painel admin” from intro + API message. Success buttons stacked full-width (`btn-block`), secondary “Ir para o login” then primary “Voltar ao início”. **Needs Worker + static deploy.** |
 | 2026-12-30 | **Fix: desktop logo collapsed by dense nav** | `css/styles.css` | `.logo-link` / `.logo-img` → `flex-shrink: 0`; logo-img `max-width: none` so global `img { max-width:100% }` doesn’t squash it when Área Agente added. **Needs static deploy.** |
 | 2026-12-30 | **Nav CTAs: Área Parceiro + Área Agente + Instalar on all public pages** | `index.html`, `pesquisar.html`, `encontrei.html`, `pontos.html`, `apoiar.html`, `sobre.html`, `recompensas.html`, `voluntariado.html` | Full parity: Instalar app · Entrar/Criar conta · Área Parceiro · Área Agente. Mobile drawer = same links. **Needs static deploy.** |

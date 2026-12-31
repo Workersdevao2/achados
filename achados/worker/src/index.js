@@ -1205,6 +1205,171 @@ async function handlePartnerRegister(request, env) {
   });
 }
 
+// ---------- Shared item update (admin any item; partner only own) ----------
+const ITEM_CATEGORIES = [
+  'bi', 'passaporte', 'carta', 'cartoes', 'telemoveis', 'chaves', 'malas', 'docs', 'outros', 'crianca', 'pessoa'
+];
+
+/**
+ * Update item fields. data.item_id required.
+ * ctx: { role: 'admin'|'partner', partner?: partnerRow }
+ */
+async function handleUpdateItem(env, data, ctx) {
+  const itemId = data?.item_id;
+  if (!itemId) return error('item_id obrigatório');
+
+  const item = await env.DB.prepare(
+    `SELECT id, partner_id, deleted_at, category FROM items WHERE id = ?`
+  ).bind(itemId).first();
+  if (!item) return error('Item não encontrado', 404);
+  if (item.deleted_at) return error('Item eliminado: não é possível editar');
+
+  if (ctx.role === 'partner') {
+    if (!ctx.partner || item.partner_id !== ctx.partner.id) {
+      return error('Este item não pertence a este posto', 403);
+    }
+  }
+
+  const category = clip(data.category, 40) || item.category;
+  if (!ITEM_CATEGORIES.includes(category)) return error('Categoria inválida');
+
+  const description_public = clip(data.description_public, 500);
+  const zone = clip(data.zone, 120);
+  const finder_contact = clip(data.finder_contact, 40);
+  if (!description_public || !zone || !finder_contact) {
+    return error('Descrição pública, local e contacto do encontrador são obrigatórios.');
+  }
+
+  const sensitive = /\b\d{6,}\b|BI\s*\d|passaporte\s*\d/i;
+  if (sensitive.test(description_public)) {
+    return error('A descrição pública não pode conter números de documentos. Use apenas descrição genérica.');
+  }
+
+  const municipio = clip(data.municipio, 80) || null;
+  const modelo = clip(data.modelo, 80) || null;
+  const deixei = clip(data.deixei, 300) || null;
+  const provincia = clip(data.provincia, 80) || 'Luanda';
+  const found_date_approx = clip(data.found_date_approx, 40) || null;
+  const finder_whatsapp = clip(data.finder_whatsapp, 40) || null;
+  const holder_contact = clip(data.holder_contact, 40) || null;
+
+  // partner_id: admin only
+  let partnerIdValue = item.partner_id;
+  if (ctx.role === 'admin' && Object.prototype.hasOwnProperty.call(data, 'partner_id')) {
+    const rawPid = data.partner_id;
+    if (rawPid === null || rawPid === '' || rawPid === undefined) {
+      partnerIdValue = null;
+    } else {
+      const pid = String(rawPid).trim();
+      const p = await env.DB.prepare(`SELECT id FROM partners WHERE id = ?`).bind(pid).first();
+      if (!p) return error('Posto parceiro inválido');
+      partnerIdValue = pid;
+    }
+  }
+
+  // private_data
+  let privatePayload = {};
+  const isPeople = PEOPLE_CATEGORIES.includes(category);
+  const isChallengeCategory = CHALLENGE_CATEGORIES.includes(category);
+  const pd = data.private_data && typeof data.private_data === 'object' ? data.private_data : {};
+  if (isPeople) {
+    const first = String(pd.first_name || '').trim();
+    const last = String(pd.last_name || '').trim();
+    const nick = String(pd.nickname || '').trim();
+    if (!first && !nick) {
+      return error('Para criança/pessoa indique pelo menos o primeiro nome ou a alcunha.');
+    }
+    privatePayload = {
+      first_name: first.slice(0, 80),
+      last_name: last.slice(0, 80),
+      nickname: nick.slice(0, 80),
+      approx_age: String(pd.approx_age || '').trim().slice(0, 40),
+      father_contact: String(pd.father_contact || '').trim().slice(0, 40),
+      notes: String(pd.notes || '').trim().slice(0, 300)
+    };
+  } else if (isChallengeCategory) {
+    const fullName = String(pd.full_name || '').trim();
+    const dob = normalizeDob(pd.date_of_birth);
+    if (!fullName || fullName.length < 3) {
+      return error('Indique o nome completo que aparece no documento.');
+    }
+    if (!dob) {
+      return error('Indique a data de nascimento que aparece no documento (AAAA-MM-DD).');
+    }
+    privatePayload = {
+      full_name: fullName.slice(0, 120),
+      date_of_birth: dob
+    };
+  }
+
+  const questions = normalizeQuestions(data.validation_questions);
+
+  // photo_urls: 0 or 1 URL
+  let photoUrls = [];
+  if (Array.isArray(data.photo_urls)) {
+    photoUrls = data.photo_urls
+      .map((u) => String(u || '').trim())
+      .filter(Boolean)
+      .slice(0, 1);
+  }
+  for (const u of photoUrls) {
+    try {
+      const host = new URL(u).hostname;
+      if (host !== 'res.cloudinary.com' && !host.endsWith('.cloudinary.com')) {
+        return error('URL de fotografia inválida');
+      }
+    } catch {
+      return error('URL de fotografia inválida');
+    }
+  }
+
+  await env.DB.prepare(`
+    UPDATE items SET
+      category = ?,
+      description_public = ?,
+      zone = ?,
+      municipio = ?,
+      modelo = ?,
+      deixei = ?,
+      provincia = ?,
+      found_date_approx = ?,
+      finder_contact = ?,
+      finder_whatsapp = ?,
+      holder_contact = ?,
+      partner_id = ?,
+      private_data_json = ?,
+      validation_questions_json = ?,
+      photo_urls_json = ?,
+      updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(
+    category,
+    description_public,
+    zone,
+    municipio,
+    modelo,
+    deixei,
+    provincia,
+    found_date_approx,
+    finder_contact,
+    finder_whatsapp,
+    holder_contact,
+    partnerIdValue,
+    JSON.stringify(privatePayload),
+    JSON.stringify(questions),
+    JSON.stringify(photoUrls),
+    itemId
+  ).run();
+
+  return json({
+    ok: true,
+    item_id: itemId,
+    partner_id: partnerIdValue,
+    category,
+    photo_urls: photoUrls
+  });
+}
+
 // ---------- Partner endpoints ----------
 async function handlePartner(request, env) {
   let body;
@@ -1318,9 +1483,10 @@ async function handlePartner(request, env) {
 
   if (action === 'list_items') {
     const { results } = await env.DB.prepare(`
-      SELECT id, public_code, category, description_public, zone, municipio,
-             found_date_approx, status, received_at, created_at, hold_until,
-             validation_questions_json, photo_urls_json, private_data_json
+      SELECT id, public_code, category, description_public, zone, municipio, modelo, deixei,
+             provincia, found_date_approx, status, received_at, created_at, hold_until, partner_id,
+             validation_questions_json, photo_urls_json, private_data_json,
+             finder_contact, finder_whatsapp, holder_contact
       FROM items
       WHERE partner_id = ?
         AND deleted_at IS NULL
@@ -1344,23 +1510,34 @@ async function handlePartner(request, env) {
         description_public: row.description_public,
         zone: row.zone,
         municipio: row.municipio,
+        modelo: row.modelo,
+        deixei: row.deixei,
+        provincia: row.provincia,
         found_date_approx: row.found_date_approx,
         status: row.status,
         received_at: row.received_at,
         created_at: row.created_at,
         hold_until: row.hold_until,
         hold_active: holdActive,
+        partner_id: row.partner_id,
         is_priority: row.category === 'crianca',
         is_people: PEOPLE_CATEGORIES.includes(row.category),
         validation_questions: parseJsonArray(row.validation_questions_json),
         photo_urls: parseJsonArray(row.photo_urls_json),
-        // Partner may see private fields needed for matching (not public)
+        finder_contact: row.finder_contact,
+        finder_whatsapp: row.finder_whatsapp,
+        holder_contact: row.holder_contact,
+        // Partner may see private fields for mediation / correction
         private_data: (PEOPLE_CATEGORIES.includes(row.category) || CHALLENGE_CATEGORIES.includes(row.category))
           ? private_data
           : undefined
       };
     });
     return json({ ok: true, items });
+  }
+
+  if (action === 'update_item') {
+    return handleUpdateItem(env, data, { role: 'partner', partner });
   }
 
   if (action === 'confirm_receipt') {
@@ -1739,6 +1916,7 @@ async function handleAdmin(request, env) {
              i.modelo, i.status, i.created_at, i.received_at, i.partner_id, i.deleted_at,
              i.photo_urls_json, i.hold_until, i.private_data_json,
              i.finder_contact, i.finder_whatsapp, i.holder_contact, i.deixei,
+             i.provincia, i.found_date_approx,
              i.validation_questions_json, p.name AS partner_name
       FROM items i
       LEFT JOIN partners p ON p.id = i.partner_id
@@ -1832,6 +2010,10 @@ async function handleAdmin(request, env) {
     `).bind(newStatus, itemId).run();
 
     return json({ ok: true, status: newStatus });
+  }
+
+  if (action === 'update_item') {
+    return handleUpdateItem(env, data, { role: 'admin' });
   }
 
   if (action === 'list_claims') {
