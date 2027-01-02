@@ -733,8 +733,11 @@ body.auth-login .site-footer {
 .about-contact .contact-lines {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: 0.65rem;
   margin: 0.75rem 0 0;
+  width: 100%;
 }
 
 .about-contact .contact-line {
@@ -742,6 +745,7 @@ body.auth-login .site-footer {
   align-items: center;
   gap: 0.55rem;
   margin: 0;
+  width: 100%;
   color: var(--color-gray-700);
   font-size: 0.95rem;
   text-decoration: none;
@@ -765,16 +769,19 @@ body.auth-login .site-footer {
 .about-contact .social-row {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 0.55rem;
   margin-top: 1rem;
+  width: 100%;
 }
 
 .about-contact .social-row a.social-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.55rem;
   width: auto;
+  max-width: 100%;
   height: auto;
   padding: 0.35rem 0.7rem 0.35rem 0.4rem;
   border-radius: 999px;
