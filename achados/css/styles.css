@@ -658,16 +658,37 @@ body.auth-login .site-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.75rem 1.25rem;
-  margin-bottom: 0.65rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
 }
 
-.footer-social a {
-  font-weight: 600;
+.footer-social a.social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.08);
   text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
 
-.footer-social a:hover { text-decoration: underline; }
+.footer-social a.social-link:hover,
+.footer-social a.social-link:focus-visible {
+  color: var(--color-dark);
+  background: var(--color-accent);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.footer-social .social-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: block;
+}
 
 .footer-contact {
   margin-bottom: 0.5rem;
@@ -675,7 +696,7 @@ body.auth-login .site-footer {
 }
 
 .footer-contact a {
-  color: rgba(255,255,255,0.9);
+  color: rgba(255, 255, 255, 0.9);
   text-decoration: none;
 }
 
@@ -687,7 +708,7 @@ body.auth-login .site-footer {
 /* About page contact block */
 .about-contact {
   margin-top: 2rem;
-  padding: 1.25rem 1.35rem;
+  padding: 1.35rem 1.4rem;
   background: var(--color-white);
   border: 1px solid var(--color-gray-200);
   border-radius: var(--radius);
@@ -712,8 +733,51 @@ body.auth-login .site-footer {
 .about-contact .social-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  margin-top: 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.about-contact .social-row a.social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: rgba(200, 16, 46, 0.08);
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.about-contact .social-row a.social-link:hover,
+.about-contact .social-row a.social-link:focus-visible {
+  color: var(--color-white);
+  background: var(--color-primary);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.about-contact .social-row .social-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: block;
+}
+
+.about-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+@media (min-width: 480px) {
+  .about-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
 }
 
 /* Loading & empty states */

@@ -117,6 +117,7 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2027-01-02 | **Social icons in footer + about contact** | `css/styles.css`, 8 public HTML pages, `sobre.html` | Replaced Instagram/TikTok/Facebook text links with circular icon buttons (inline SVG, aria-label). Footer: light icons on dark; about “Contacto e redes”: primary icons. Email/phone/WhatsApp remain text. **Needs static deploy.** |
 | 2026-12-31 | **Postos by província → município** | `pontos.html`, `encontrei.html`, `js/public.js` | Pontos: province + município filters, cards grouped by município. Encontrei partner delivery: cascade (província → município → posto). Uses `geo-angola.js`. **Needs static deploy.** |
 | 2026-12-31 | **Full item edit (admin + partner)** | `worker/src/index.js`, `js/admin.js`, `js/partner.js` | `update_item`: category, description, location, contacts, private_data (BI/people), questions, photo (0–1 add/replace/remove), partner_id (admin only). Modal “Editar” on item cards. Partner `list_items` expanded. **Needs Worker + static deploy.** |
 | 2026-12-31 | **Partner register success: public copy + stacked buttons** | `parceiro-registo.html`, `worker/src/index.js` | Removed “no painel admin” from intro + API message. Success buttons stacked full-width (`btn-block`), secondary “Ir para o login” then primary “Voltar ao início”. **Needs Worker + static deploy.** |
