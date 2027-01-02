@@ -1348,10 +1348,49 @@ function escapeHtml(str) {
 
 window.AchadosPublic = AchadosPublic;
 
-/* Close Conta dropdown when clicking outside (desktop) */
-document.addEventListener('click', function (e) {
-  document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
-    if (!d.contains(e.target)) d.removeAttribute('open');
+/**
+ * Mobile / tablet hamburger nav
+ * - Toggle open/close + aria-expanded
+ * - Close on outside click, Escape, or nav link click
+ */
+function initMobileNav() {
+  var toggle = document.getElementById('navToggle');
+  var nav = document.getElementById('mainNav');
+  if (!toggle || !nav) return;
+
+  function setOpen(open) {
+    nav.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', 'mainNav');
+
+  toggle.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setOpen(!nav.classList.contains('open'));
   });
-});
+
+  nav.querySelectorAll('a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      setOpen(false);
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!nav.classList.contains('open')) return;
+    if (nav.contains(e.target) || toggle.contains(e.target)) return;
+    setOpen(false);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setOpen(false);
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initMobileNav);
+} else {
+  initMobileNav();
+}
 

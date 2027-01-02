@@ -22,7 +22,7 @@
         <img src="assets/logo.jpeg" alt="Achados AO" class="logo-img" />
         <span class="logo-text">Achados <span>AO</span></span>
       </a>
-      <button class="nav-toggle" aria-label="Menu" id="navToggle">
+      <button class="nav-toggle" aria-label="Menu" id="navToggle" aria-expanded="false" aria-controls="mainNav">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <nav class="main-nav" id="mainNav">
@@ -35,14 +35,9 @@
         <a href="sobre.html" class="is-active">Sobre</a>
         <a href="recompensas.html">Recompensas</a>
         <a href="#" data-install-app class="js-install-cta">Instalar app</a>
-        <details class="nav-dropdown">
-          <summary class="nav-dropdown-toggle">Conta</summary>
-          <div class="nav-dropdown-menu">
-            <a href="entrar.html">Entrar / Criar conta</a>
-            <a href="partner.html">Área Parceiro</a>
-            <a href="agente.html">Área Agente</a>
-          </div>
-        </details>
+        <a href="entrar.html">Entrar / Criar conta</a>
+        <a href="partner.html">Área Parceiro</a>
+        <a href="agente.html">Área Agente</a>
       </nav>
     </div>
   </header>
@@ -155,9 +150,6 @@
   <script src="js/icons.js"></script>
   <script src="js/public.js"></script>
   <script>
-    document.getElementById('navToggle')?.addEventListener('click', () => {
-      document.getElementById('mainNav').classList.toggle('open');
-    });
   </script>
   <script src="js/pwa.js" defer></script>
 </body>
