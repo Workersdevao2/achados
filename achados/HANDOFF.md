@@ -117,6 +117,7 @@ Then `npx wrangler deploy` and redeploy static (includes `voluntariado.html`, `a
 
 | When | Change | Files | Notes |
 |------|--------|--------|------|
+| 2027-01-02 | **SW v7: CSS network-first** | `sw.js` | CSS was cache-first → soft reload kept old styles (nav wrap / Conta glitches until hard reload). Bumped `achados-ao-v7`; HTML/JS/CSS all network-first + `no-store`. Images still cache-first. **Needs static deploy.** |
 | 2027-01-02 | **Hamburger nav below 1100px; Conta dropdown on desktop** | `css/styles.css`, `js/public.js`, 8 public HTML pages | Horizontal nav ≥1100px. Below: pure hamburger (scrollable). Conta = desktop dropdown; in hamburger Conta is flattened (3 links always visible, no nested expand). Fixes SE/Moto G4 clip. **Needs static deploy.** |
 | 2027-01-02 | **Social icons in footer + about contact** | `css/styles.css`, 8 public HTML pages, `sobre.html` | Replaced Instagram/TikTok/Facebook text links with circular icon buttons (inline SVG, aria-label). Footer: light icons on dark; about “Contacto e redes”: primary icons. Email/phone/WhatsApp remain text. **Needs static deploy.** |
 | 2026-12-31 | **Postos by província → município** | `pontos.html`, `encontrei.html`, `js/public.js` | Pontos: province + município filters, cards grouped by município. Encontrei partner delivery: cascade (província → município → posto). Uses `geo-angola.js`. **Needs static deploy.** |

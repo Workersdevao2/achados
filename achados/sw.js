@@ -1,13 +1,12 @@
 /* Achados AO service worker : online-first / network-first for HTML+JS.
    Goal: installed PWA always reflects the latest Cloudflare Pages deploy.
-   Static assets (CSS, images, icons) may be cached briefly; navigations never.
+   Images/icons/manifest may be cached briefly; HTML, JS, and CSS are network-first (no long-lived cache).
 */
-const SW_VERSION = 'achados-ao-v6';
+const SW_VERSION = 'achados-ao-v7';
 const STATIC_CACHE = `static-${SW_VERSION}`;
 
 // Only cache these path prefixes as static (revisioned by filename when possible)
 const STATIC_PATTERNS = [
-  /\/css\//,
   /\/assets\//,
   /\/manifest\.webmanifest$/,
   /\/manifest-admin\.webmanifest$/,
@@ -58,8 +57,15 @@ self.addEventListener('fetch', (event) => {
   // Same-origin only
   if (url.origin !== self.location.origin) return;
 
-  // HTML / navigations / JS: network-first, no long-lived cache
-  if (isNavigation(request) || url.pathname.endsWith('.js') || url.pathname.endsWith('.html')) {
+  // HTML / navigations / JS / CSS: network-first, no long-lived cache
+  // (CSS was cache-first and caused "only fixed after hard reload" after style deploys)
+  if (
+    isNavigation(request) ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.includes('/css/')
+  ) {
     event.respondWith(networkFirst(request));
     return;
   }
