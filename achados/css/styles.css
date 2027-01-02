@@ -104,7 +104,14 @@ a:hover { text-decoration: underline; }
   gap: 0.75rem;
 }
 
-.main-nav.open { display: flex; }
+.main-nav.open {
+  display: flex;
+  max-height: calc(100dvh - 4.5rem);
+  max-height: calc(100vh - 4.5rem);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
 
 /* Single back-link pages: keep nav on the same header row (right), never the mobile dropdown strip */
 .main-nav.main-nav--inline {
@@ -196,16 +203,32 @@ a:hover { text-decoration: underline; }
   text-decoration: none;
 }
 
-/* Mobile / tablet hamburger: Conta expands inline in the column */
+/* Mobile / tablet hamburger: flatten Conta (no nested expand) + scrollable list */
 @media (max-width: 1099px) {
-  .nav-dropdown-menu {
-    box-shadow: none;
-    border: none;
-    padding: 0.25rem 0 0.25rem 0.75rem;
-    background: transparent;
+  .nav-dropdown {
+    display: contents; /* children participate in .main-nav flex column */
   }
   .nav-dropdown-toggle {
-    align-self: flex-start;
+    display: none; /* hide Conta pill — links shown directly */
+  }
+  .nav-dropdown-menu {
+    display: flex !important; /* always visible even if details closed */
+    flex-direction: column;
+    gap: 0.75rem;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+    background: transparent;
+    min-width: 0;
+  }
+  .nav-dropdown-menu a {
+    padding: 0.5rem 0;
+    border-radius: 0;
+    font-size: inherit;
+    font-weight: 500;
+  }
+  .nav-dropdown-menu a:hover {
+    background: transparent;
   }
 }
 

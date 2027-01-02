@@ -1366,6 +1366,17 @@ function initMobileNav() {
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', 'mainNav');
 
+  // On hamburger viewports, Conta links are flattened — keep details open for a11y/AT
+  function syncContaForViewport() {
+    var isHamburger = window.matchMedia('(max-width: 1099px)').matches;
+    nav.querySelectorAll('details.nav-dropdown').forEach(function (d) {
+      if (isHamburger) d.setAttribute('open', '');
+      else d.removeAttribute('open');
+    });
+  }
+  syncContaForViewport();
+  window.addEventListener('resize', syncContaForViewport);
+
   toggle.addEventListener('click', function (e) {
     e.stopPropagation();
     setOpen(!nav.classList.contains('open'));
@@ -1383,18 +1394,22 @@ function initMobileNav() {
         setOpen(false);
       }
     }
-    // Close Conta dropdown when clicking outside it
-    document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
-      if (!d.contains(e.target)) d.removeAttribute('open');
-    });
+    // Close Conta dropdown when clicking outside it (desktop only)
+    if (!window.matchMedia('(max-width: 1099px)').matches) {
+      document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
+        if (!d.contains(e.target)) d.removeAttribute('open');
+      });
+    }
   });
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       setOpen(false);
-      document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
-        d.removeAttribute('open');
-      });
+      if (!window.matchMedia('(max-width: 1099px)').matches) {
+        document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
+          d.removeAttribute('open');
+        });
+      }
     }
   });
 }
