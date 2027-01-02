@@ -132,6 +132,93 @@ a:hover { text-decoration: underline; }
 
 .main-nav a:hover { color: var(--color-primary); }
 
+/* Conta dropdown – collapses Entrar / Parceiro / Agente */
+.nav-dropdown {
+  position: relative;
+}
+
+.nav-dropdown-toggle {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+  border: 1px solid var(--color-gray-300);
+  user-select: none;
+}
+
+.nav-dropdown-toggle::-webkit-details-marker { display: none; }
+
+.nav-dropdown-toggle::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  opacity: 0.7;
+}
+
+.nav-dropdown[open] .nav-dropdown-toggle {
+  background: var(--color-gray-200);
+}
+
+.nav-dropdown-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 11.5rem;
+  padding: 0.4rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.nav-dropdown-menu a {
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-gray-900);
+  white-space: nowrap;
+}
+
+.nav-dropdown-menu a:hover {
+  background: var(--color-gray-100);
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+/* Mobile: dropdown sits in the column menu */
+@media (max-width: 767px) {
+  .nav-dropdown-menu {
+    box-shadow: none;
+    border: none;
+    padding: 0.25rem 0 0.25rem 0.75rem;
+    background: transparent;
+  }
+  .nav-dropdown-toggle {
+    align-self: flex-start;
+  }
+}
+
+/* Desktop: absolute panel under the toggle */
+@media (min-width: 768px) {
+  .nav-dropdown-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: 60;
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -566,6 +653,68 @@ body.auth-login .site-footer {
 }
 
 .site-footer a { color: var(--color-accent); }
+
+.footer-social {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.65rem;
+}
+
+.footer-social a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.footer-social a:hover { text-decoration: underline; }
+
+.footer-contact {
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.footer-contact a {
+  color: rgba(255,255,255,0.9);
+  text-decoration: none;
+}
+
+.footer-contact a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+/* About page contact block */
+.about-contact {
+  margin-top: 2rem;
+  padding: 1.25rem 1.35rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius);
+}
+
+.about-contact h2 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  margin-bottom: 0.65rem;
+}
+
+.about-contact p {
+  margin: 0.35rem 0;
+  color: var(--color-gray-700);
+  font-size: 0.95rem;
+}
+
+.about-contact a {
+  font-weight: 600;
+}
+
+.about-contact .social-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.75rem;
+}
 
 /* Loading & empty states */
 .state-box {

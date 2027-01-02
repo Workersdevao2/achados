@@ -1347,3 +1347,11 @@ function escapeHtml(str) {
 }
 
 window.AchadosPublic = AchadosPublic;
+
+/* Close Conta dropdown when clicking outside (desktop) */
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
+    if (!d.contains(e.target)) d.removeAttribute('open');
+  });
+});
+
