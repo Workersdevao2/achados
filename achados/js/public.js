@@ -1378,13 +1378,24 @@ function initMobileNav() {
   });
 
   document.addEventListener('click', function (e) {
-    if (!nav.classList.contains('open')) return;
-    if (nav.contains(e.target) || toggle.contains(e.target)) return;
-    setOpen(false);
+    if (nav.classList.contains('open')) {
+      if (!nav.contains(e.target) && !toggle.contains(e.target)) {
+        setOpen(false);
+      }
+    }
+    // Close Conta dropdown when clicking outside it
+    document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
+      if (!d.contains(e.target)) d.removeAttribute('open');
+    });
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') setOpen(false);
+    if (e.key === 'Escape') {
+      setOpen(false);
+      document.querySelectorAll('details.nav-dropdown[open]').forEach(function (d) {
+        d.removeAttribute('open');
+      });
+    }
   });
 }
 

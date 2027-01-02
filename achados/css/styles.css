@@ -132,7 +132,93 @@ a:hover { text-decoration: underline; }
 
 .main-nav a:hover { color: var(--color-primary); }
 
-/* Conta is now flat links in the nav (no dropdown) */
+/* Conta dropdown – single control on desktop; expandable in mobile hamburger */
+.nav-dropdown {
+  position: relative;
+}
+
+.nav-dropdown-toggle {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+  border: 1px solid var(--color-gray-300);
+  user-select: none;
+}
+
+.nav-dropdown-toggle::-webkit-details-marker { display: none; }
+
+.nav-dropdown-toggle::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  opacity: 0.7;
+}
+
+.nav-dropdown[open] .nav-dropdown-toggle {
+  background: var(--color-gray-200);
+}
+
+.nav-dropdown-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 11.5rem;
+  padding: 0.4rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.nav-dropdown-menu a {
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-gray-900);
+  white-space: nowrap;
+}
+
+.nav-dropdown-menu a:hover {
+  background: var(--color-gray-100);
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+/* Mobile / tablet hamburger: Conta expands inline in the column */
+@media (max-width: 1099px) {
+  .nav-dropdown-menu {
+    box-shadow: none;
+    border: none;
+    padding: 0.25rem 0 0.25rem 0.75rem;
+    background: transparent;
+  }
+  .nav-dropdown-toggle {
+    align-self: flex-start;
+  }
+}
+
+/* Desktop horizontal nav: absolute panel under Conta */
+@media (min-width: 1100px) {
+  .nav-dropdown-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: 60;
+  }
+}
+
 
 .btn {
   display: inline-flex;
