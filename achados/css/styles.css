@@ -730,6 +730,38 @@ body.auth-login .site-footer {
   font-weight: 600;
 }
 
+.about-contact .contact-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0;
+}
+
+.about-contact .contact-line {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  color: var(--color-gray-700);
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.about-contact a.contact-line:hover {
+  color: var(--color-primary);
+}
+
+.about-contact .contact-icon {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--color-primary);
+}
+
+.about-contact .contact-line a {
+  font-weight: 600;
+}
+
 .about-contact .social-row {
   display: flex;
   flex-wrap: wrap;
